@@ -56,6 +56,9 @@ import {
   Coffee,
   Rocket,
   GripVertical,
+  Sun,
+  Moon,
+  Monitor,
 } from 'lucide-react';
 import { BrandMark } from '../components/atoms/BrandMark';
 import { AuthTemplate, type AuthMode } from '../components/templates/AuthTemplate';
@@ -90,6 +93,7 @@ type HeaderLayoutType = 'classic' | 'hero' | 'banner' | 'shape';
 type ProfileShape = 'circle' | 'loop' | 'flower' | 'oval' | 'rounded' | 'burst';
 type ButtonVariant = 'solid' | 'outline' | 'soft';
 type FontChoice = 'Inter' | 'DM Sans' | 'Plus Jakarta Sans' | 'JetBrains Mono';
+type AppUiTheme = 'light' | 'dark' | 'system';
 
 interface LinkItem {
   id: string;
@@ -166,7 +170,7 @@ const WALLPAPER_SWATCHES = [
   { name: 'Deep Slate', hex: '#434B72', darkText: false },
   { name: 'Steel Blue', hex: '#607784', darkText: false },
   { name: 'Espresso', hex: '#433A31', darkText: false },
-  { name: 'Midnight', hex: '#0F172A', darkText: false },
+  { name: 'Midnight', hex: '#161616', darkText: false },
   { name: 'Soft Sand', hex: '#F5DFC6', darkText: true },
   { name: 'Blush Pink', hex: '#F5D5EA', darkText: true },
 ];
@@ -180,7 +184,7 @@ const BUTTON_SWATCHES = [
   { name: 'Soft Sky', bg: '#E0F2FE', text: '#0369A1' },
   { name: 'Slate Gray', bg: '#475569', text: '#FFFFFF' },
   { name: 'Warm Stone', bg: '#E7E5E4', text: '#1C1917' },
-  { name: 'Obsidian', bg: '#09090B', text: '#FFFFFF' },
+  { name: 'Obsidian', bg: '#161616', text: '#FFFFFF' },
 ];
 
 const isLocalHost = ['localhost', '127.0.0.1'].includes(window.location.hostname);
@@ -255,6 +259,32 @@ const INITIAL_STATE: BioPageState = {
 const LOCAL_SESSION_KEY = 'biolink-local-session';
 const IDLE_TIMEOUT_MS = 15 * 60 * 1000; // 15 menit batas waktu idle
 const LAST_ACTIVITY_KEY = 'biolink-last-activity';
+const UI_THEME_STORAGE_KEY = 'biolink-ui-theme';
+
+const normalizeSocialHref = (platform: keyof SocialChannels, rawValue: string): string => {
+  const val = (rawValue || '').trim();
+  if (!val) return '';
+
+  if (platform === 'email') {
+    return val.startsWith('mailto:') ? val : `mailto:${val}`;
+  }
+
+  if (platform === 'whatsapp') {
+    if (val.startsWith('http://') || val.startsWith('https://')) return val;
+    const digits = val.replace(/[^0-9]/g, '');
+    return digits ? `https://wa.me/${digits}` : val;
+  }
+
+  if (val.startsWith('http://') || val.startsWith('https://')) {
+    return val;
+  }
+
+  const handle = val.replace(/^@/, '');
+  if (platform === 'instagram') return `https://instagram.com/${handle}`;
+  if (platform === 'tiktok') return `https://tiktok.com/@${handle}`;
+  if (platform === 'youtube') return `https://youtube.com/@${handle}`;
+  return `https://${val}`;
+};
 
 const sanitizeLegacyProfileValue = (
   value: string | null | undefined,
@@ -836,7 +866,7 @@ const LivePhoneMockup: React.FC<{
             >
               {data.socials.instagram && (
                 <a
-                  href={data.socials.instagram}
+                  href={normalizeSocialHref('instagram', data.socials.instagram)}
                   target="_blank"
                   rel="noreferrer"
                   className="opacity-85 hover:opacity-100 transition-opacity"
@@ -846,7 +876,7 @@ const LivePhoneMockup: React.FC<{
               )}
               {data.socials.tiktok && (
                 <a
-                  href={data.socials.tiktok}
+                  href={normalizeSocialHref('tiktok', data.socials.tiktok)}
                   target="_blank"
                   rel="noreferrer"
                   className="opacity-85 hover:opacity-100 transition-opacity"
@@ -856,11 +886,7 @@ const LivePhoneMockup: React.FC<{
               )}
               {data.socials.whatsapp && (
                 <a
-                  href={
-                    data.socials.whatsapp.startsWith('http')
-                      ? data.socials.whatsapp
-                      : `https://wa.me/${data.socials.whatsapp.replace(/[^0-9]/g, '')}`
-                  }
+                  href={normalizeSocialHref('whatsapp', data.socials.whatsapp)}
                   target="_blank"
                   rel="noreferrer"
                   className="opacity-85 hover:opacity-100 transition-opacity"
@@ -870,7 +896,7 @@ const LivePhoneMockup: React.FC<{
               )}
               {data.socials.youtube && (
                 <a
-                  href={data.socials.youtube}
+                  href={normalizeSocialHref('youtube', data.socials.youtube)}
                   target="_blank"
                   rel="noreferrer"
                   className="opacity-85 hover:opacity-100 transition-opacity"
@@ -880,7 +906,7 @@ const LivePhoneMockup: React.FC<{
               )}
               {data.socials.website && (
                 <a
-                  href={data.socials.website}
+                  href={normalizeSocialHref('website', data.socials.website)}
                   target="_blank"
                   rel="noreferrer"
                   className="opacity-85 hover:opacity-100 transition-opacity"
@@ -890,11 +916,7 @@ const LivePhoneMockup: React.FC<{
               )}
               {data.socials.email && (
                 <a
-                  href={
-                    data.socials.email.startsWith('mailto:')
-                      ? data.socials.email
-                      : `mailto:${data.socials.email}`
-                  }
+                  href={normalizeSocialHref('email', data.socials.email)}
                   className="opacity-85 hover:opacity-100 transition-opacity"
                 >
                   <Mail className="w-4 h-4" />
@@ -1159,6 +1181,31 @@ export default function BioLinkApp() {
   const [accountUsernameDraft, setAccountUsernameDraft] = useState<string>('');
   const [isSavingAccountUsername, setIsSavingAccountUsername] = useState(false);
 
+  // Tema UI Dashboard & Editor (Light / Dark / System)
+  const [uiTheme, setUiTheme] = useState<AppUiTheme>(() => {
+    const saved = window.localStorage.getItem(UI_THEME_STORAGE_KEY);
+    return saved === 'light' || saved === 'dark' || saved === 'system' ? saved : 'light';
+  });
+  const [systemPrefersDark, setSystemPrefersDark] = useState<boolean>(() =>
+    typeof window !== 'undefined' && window.matchMedia
+      ? window.matchMedia('(prefers-color-scheme: dark)').matches
+      : false,
+  );
+
+  useEffect(() => {
+    if (!window.matchMedia) return;
+    const media = window.matchMedia('(prefers-color-scheme: dark)');
+    const handler = (event: MediaQueryListEvent) => setSystemPrefersDark(event.matches);
+    media.addEventListener('change', handler);
+    return () => media.removeEventListener('change', handler);
+  }, []);
+
+  const isDarkUi = uiTheme === 'dark' || (uiTheme === 'system' && systemPrefersDark);
+
+  useEffect(() => {
+    window.localStorage.setItem(UI_THEME_STORAGE_KEY, uiTheme);
+  }, [uiTheme]);
+
   const [step, setStep] = useState<AppStep>('login');
   const [activeProfileId, setActiveProfileId] = useState<string | null>(null);
   const [profiles, setProfiles] = useState<ProfileSummary[]>([]);
@@ -1198,6 +1245,8 @@ export default function BioLinkApp() {
   const [designPanel, setDesignPanel] = useState<DesignPanel>('menu');
   const [linkChartType, setLinkChartType] = useState<'horizontal' | 'vertical' | 'donut'>('horizontal');
   const [draftMessage, setDraftMessage] = useState('');
+  const [messageSubject, setMessageSubject] = useState('');
+  const [isSendingEmail, setIsSendingEmail] = useState(false);
   const [audienceEmail, setAudienceEmail] = useState('');
   const [audienceList, setAudienceList] = useState<AudienceContact[]>([]);
   const [audienceQuery, setAudienceQuery] = useState('');
@@ -1547,7 +1596,8 @@ export default function BioLinkApp() {
     setSubscriberFeedback('');
     try {
       const { data: result, error } = await supabase.rpc('subscribe_to_biolink_audience', {
-        p_username: PUBLIC_ROUTE.pageName,
+        p_account_username: PUBLIC_ROUTE.accountUsername,
+        p_page_name: PUBLIC_ROUTE.pageName,
         p_email: subscriberEmail.trim().toLowerCase(),
       });
 
@@ -1569,6 +1619,52 @@ export default function BioLinkApp() {
       setSubscriberFeedback(`Pendaftaran gagal: ${message}`);
     } finally {
       setSubscriberSubmitting(false);
+    }
+  };
+
+  const handleSendAudienceEmail = async () => {
+    if (audienceList.length === 0) {
+      showToast('Belum ada subscriber di daftar Audience.');
+      return;
+    }
+    if (!draftMessage.trim()) {
+      showToast('Tuliskan isi pesan terlebih dahulu.');
+      return;
+    }
+
+    const recipients = audienceList.map((c) => c.email);
+    const subject =
+      messageSubject.trim() || `Update terbaru dari ${data.displayName || accountUsername}`;
+    const body = `${draftMessage.trim()}\n\n--\n${data.displayName || accountUsername}\n${getPublicProfileUrl(accountUsername, data.name)}`;
+
+    setIsSendingEmail(true);
+    try {
+      const { data: fnData, error } = await supabase.functions.invoke('send-audience-email', {
+        body: {
+          recipients,
+          subject,
+          message: body,
+          senderName: data.displayName || accountUsername,
+        },
+      });
+
+      if (!error && fnData?.ok) {
+        showToast(`Email berhasil dikirim ke ${recipients.length} subscriber!`);
+        setDraftMessage('');
+        setMessageSubject('');
+        return;
+      }
+
+      // Fallback otomatis jika Edge Function / RESEND_API_KEY belum di-deploy
+      const mailtoUrl = `mailto:?bcc=${encodeURIComponent(recipients.join(','))}&subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+      window.open(mailtoUrl, '_blank');
+      showToast(`Membuka aplikasi email untuk ${recipients.length} subscriber (BCC)`);
+    } catch {
+      const mailtoUrl = `mailto:?bcc=${encodeURIComponent(recipients.join(','))}&subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+      window.open(mailtoUrl, '_blank');
+      showToast(`Membuka aplikasi email untuk ${recipients.length} subscriber (BCC)`);
+    } finally {
+      setIsSendingEmail(false);
     }
   };
 
@@ -1909,6 +2005,10 @@ export default function BioLinkApp() {
 
     setActiveProfileId(profileId);
     window.localStorage.setItem('biolink-active-profile-id', profileId);
+    setHistory([]);
+    setRedoStack([]);
+    setDraftMessage('');
+    setMessageSubject('');
     setData({
       accountEmail: data.accountEmail,
       name: safeProfileName,
@@ -2051,6 +2151,10 @@ export default function BioLinkApp() {
       void refreshProfiles();
       setActiveProfileId(profileId);
       window.localStorage.setItem('biolink-active-profile-id', profileId);
+      setHistory([]);
+      setRedoStack([]);
+      setDraftMessage('');
+      setMessageSubject('');
       setData(newProfile);
       setShowCreateProfileModal(false);
       setDashboardView('editor');
@@ -3020,6 +3124,7 @@ export default function BioLinkApp() {
               : link
           ),
         }));
+        showToast('Group diperbarui');
       } else {
         updateDataWithHistory((prev) => ({
           ...prev,
@@ -3036,6 +3141,7 @@ export default function BioLinkApp() {
             ...prev.links,
           ],
         }));
+        showToast('Group baru ditambahkan');
       }
       setShowAddLinkModal(false);
       return;
@@ -3099,6 +3205,7 @@ export default function BioLinkApp() {
             : link
         ),
     }));
+    showToast(item.type === 'group' ? 'Group dihapus' : 'Link dihapus');
   };
 
   const handleIncrementClick = (id: string) => {
@@ -3701,7 +3808,7 @@ export default function BioLinkApp() {
                 </div>
 
                 <div className="flex items-center justify-center gap-3 pt-0.5">
-                  {['#0EA5E9', '#0284C7', '#0F172A', '#434B72', '#38BDF8'].map((hex) => (
+                  {['#0EA5E9', '#0284C7', '#161616', '#434B72', '#38BDF8'].map((hex) => (
                     <button
                       key={hex}
                       type="button"
@@ -3928,24 +4035,32 @@ export default function BioLinkApp() {
   const createProfileModalElement = showCreateProfileModal && (
     <div
       onClick={() => !isCreatingProfile && setShowCreateProfileModal(false)}
-      className="fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-2xs flex items-center justify-center p-4"
+      className="fixed inset-0 z-50 bg-black/60 backdrop-blur-2xs flex items-center justify-center p-4"
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="bg-white border border-slate-200 rounded-3xl p-6 max-w-md w-full shadow-xl space-y-5"
+        className={`border rounded-3xl p-6 max-w-md w-full shadow-xl space-y-5 ${
+          isDarkUi
+            ? 'bg-[#1E1E1E] border-[#2E2E2E] text-neutral-100'
+            : 'bg-white border-slate-200 text-slate-900'
+        }`}
       >
         <div className="flex items-center justify-between">
           <div>
             <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-sky-600 bg-sky-50 px-2.5 py-1 rounded-full mb-1.5">
               <Sparkles className="w-3 h-3" /> Quick Setup
             </span>
-            <h3 className="text-lg font-bold text-slate-900">Buat BioLink Baru</h3>
+            <h3 className={`text-lg font-bold ${isDarkUi ? 'text-white' : 'text-slate-900'}`}>
+              Buat BioLink Baru
+            </h3>
           </div>
           <button
             type="button"
             disabled={isCreatingProfile}
             onClick={() => setShowCreateProfileModal(false)}
-            className="p-1.5 rounded-full text-slate-400 hover:bg-slate-100 cursor-pointer"
+            className={`p-1.5 rounded-full text-neutral-400 cursor-pointer ${
+              isDarkUi ? 'hover:bg-[#2A2A2A]' : 'hover:bg-slate-100'
+            }`}
           >
             <X className="w-4 h-4" />
           </button>
@@ -3953,7 +4068,11 @@ export default function BioLinkApp() {
 
         <form onSubmit={handleConfirmCreateProfile} className="space-y-4">
           <div>
-            <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+            <label
+              className={`block text-xs font-semibold mb-1.5 ${
+                isDarkUi ? 'text-neutral-300' : 'text-slate-700'
+              }`}
+            >
               Nama BioLink / Brand
             </label>
             <input
@@ -3964,11 +4083,15 @@ export default function BioLinkApp() {
               value={newProfileNameInput}
               onChange={(e) => setNewProfileNameInput(e.target.value)}
               placeholder="Contoh: Dafayu Sock Cute atau Portfolio"
-              className="w-full bg-slate-50 border border-slate-200 rounded-2xl px-4 py-3 text-sm text-slate-900 focus:outline-none focus:bg-white focus:border-sky-500"
+              className={`w-full border rounded-2xl px-4 py-3 text-sm focus:outline-none focus:border-sky-500 ${
+                isDarkUi
+                  ? 'bg-[#262626] border-[#333333] text-neutral-100 focus:bg-[#262626]'
+                  : 'bg-slate-50 border-slate-200 text-slate-900 focus:bg-white'
+              }`}
             />
-            <p className="mt-1.5 text-[11px] text-slate-400">
+            <p className="mt-1.5 text-[11px] text-neutral-400">
               URL publik:{' '}
-              <span className="font-mono text-slate-600">
+              <span className={`font-mono ${isDarkUi ? 'text-neutral-300' : 'text-slate-600'}`}>
                 {APP_URL.replace(/^https?:\/\//, '')}/{accountUsername}/
                 {newProfileNameInput
                   .trim()
@@ -3984,7 +4107,11 @@ export default function BioLinkApp() {
               type="button"
               disabled={isCreatingProfile}
               onClick={() => setShowCreateProfileModal(false)}
-              className="flex-1 py-3 rounded-full border border-slate-200 text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
+              className={`flex-1 py-3 rounded-full border text-xs font-semibold cursor-pointer ${
+                isDarkUi
+                  ? 'border-[#333333] text-neutral-300 hover:bg-[#262626]'
+                  : 'border-slate-200 text-slate-700 hover:bg-slate-50'
+              }`}
             >
               Batal
             </button>
@@ -4045,13 +4172,19 @@ export default function BioLinkApp() {
     ];
 
     return (
-      <div className="min-h-screen bg-[#f7f7f8] text-slate-950">
+      <div
+        className={`min-h-screen transition-colors ${
+          isDarkUi ? 'bg-[#161616] text-neutral-100' : 'bg-[#f7f7f8] text-slate-950'
+        }`}
+      >
         {toastMessage && (
           <div
             role="status"
             aria-live="polite"
             style={{ borderColor: data.buttonColor }}
-            className="fixed right-4 top-16 z-50 w-[calc(100%-2rem)] max-w-sm rounded-xl border-2 bg-white px-4 py-3 pr-11 text-sm font-medium text-slate-800 shadow-lg"
+            className={`fixed right-4 top-16 z-50 w-[calc(100%-2rem)] max-w-sm rounded-xl border-2 px-4 py-3 pr-11 text-sm font-medium shadow-lg ${
+              isDarkUi ? 'bg-[#1E1E1E] text-neutral-100' : 'bg-white text-slate-800'
+            }`}
           >
             {toastMessage}
             <button
@@ -4062,14 +4195,22 @@ export default function BioLinkApp() {
                 toastTimeoutRef.current = null;
                 setToastMessage(null);
               }}
-              className="absolute right-2 top-2 grid size-7 place-items-center rounded-full text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-900"
+              className={`absolute right-2 top-2 grid size-7 place-items-center rounded-full transition-colors ${
+                isDarkUi
+                  ? 'text-neutral-400 hover:bg-[#2A2A2A] hover:text-neutral-100'
+                  : 'text-slate-500 hover:bg-slate-100 hover:text-slate-900'
+              }`}
             >
               <X className="size-4" />
             </button>
           </div>
         )}
 
-        <aside className="fixed inset-y-0 left-0 z-40 hidden w-[238px] flex-col border-r border-slate-200/80 bg-white lg:flex">
+        <aside
+          className={`fixed inset-y-0 left-0 z-40 hidden w-[238px] flex-col border-r lg:flex ${
+            isDarkUi ? 'border-[#262626] bg-[#1E1E1E]' : 'border-slate-200/80 bg-white'
+          }`}
+        >
           {/* HEADER KIRI ATAS: USERNAME PENGGUNA DI ATAS EMAIL */}
           <div className="flex h-[72px] items-center px-5">
             <div className="relative">
@@ -4084,23 +4225,33 @@ export default function BioLinkApp() {
                   className="size-8 shrink-0 rounded-full object-cover"
                 />
                 <div className="min-w-0 w-[120px]">
-                  <p className="truncate text-xs font-bold text-slate-900">
+                  <p
+                    className={`truncate text-xs font-bold ${
+                      isDarkUi ? 'text-neutral-100' : 'text-slate-900'
+                    }`}
+                  >
                     {accountUsername}
                   </p>
-                  <p className="truncate text-[10px] text-slate-400">{data.accountEmail}</p>
+                  <p className="truncate text-[10px] text-neutral-400">{data.accountEmail}</p>
                 </div>
-                <ChevronDown className="size-4 text-slate-400" />
+                <ChevronDown className="size-4 text-neutral-400" />
               </button>
               {showProfileMenu && (
                 <div
                   onMouseLeave={() => setShowProfileMenu(false)}
-                  className="absolute left-0 top-11 w-52 rounded-2xl border border-slate-200 bg-white p-2 shadow-lg z-50"
+                  className={`absolute left-0 top-11 w-52 rounded-2xl border p-2 shadow-lg z-50 ${
+                    isDarkUi ? 'border-[#2E2E2E] bg-[#1E1E1E]' : 'border-slate-200 bg-white'
+                  }`}
                 >
                   <button
                     type="button"
                     onClick={openCreateProfileQuickSetup}
                     disabled={isCreatingProfile}
-                    className="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-xs font-medium text-violet-700 hover:bg-violet-50 disabled:cursor-wait disabled:opacity-60"
+                    className={`flex w-full items-center gap-2 rounded-xl px-3 py-2 text-xs font-medium disabled:cursor-wait disabled:opacity-60 ${
+                      isDarkUi
+                        ? 'text-violet-400 hover:bg-violet-500/10'
+                        : 'text-violet-700 hover:bg-violet-50'
+                    }`}
                   >
                     {isCreatingProfile ? (
                       <Loader2 className="size-3.5 animate-spin" />
@@ -4115,7 +4266,11 @@ export default function BioLinkApp() {
                       setShowProfileMenu(false);
                       setDashboardSection('settings');
                     }}
-                    className="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                    className={`flex w-full items-center gap-2 rounded-xl px-3 py-2 text-xs font-medium ${
+                      isDarkUi
+                        ? 'text-neutral-200 hover:bg-[#262626]'
+                        : 'text-slate-700 hover:bg-slate-50'
+                    }`}
                   >
                     <Settings className="size-3.5" /> Pengaturan Akun
                   </button>
@@ -4125,7 +4280,11 @@ export default function BioLinkApp() {
                       setShowProfileMenu(false);
                       setDashboardView('editor');
                     }}
-                    className="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                    className={`flex w-full items-center gap-2 rounded-xl px-3 py-2 text-xs font-medium ${
+                      isDarkUi
+                        ? 'text-neutral-200 hover:bg-[#262626]'
+                        : 'text-slate-700 hover:bg-slate-50'
+                    }`}
                   >
                     <Edit3 className="size-3.5" /> Edit Halaman
                   </button>
@@ -4135,7 +4294,7 @@ export default function BioLinkApp() {
                       setShowProfileMenu(false);
                       handleLogout();
                     }}
-                    className="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-xs font-medium text-rose-600 hover:bg-rose-50"
+                    className="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-xs font-medium text-rose-500 hover:bg-rose-500/10"
                   >
                     <LogOut className="size-3.5" /> Keluar
                   </button>
@@ -4152,10 +4311,15 @@ export default function BioLinkApp() {
                   key={item.label}
                   type="button"
                   onClick={() => setDashboardSection(item.section)}
-                  className={`mb-0.5 flex h-10 w-full items-center gap-3 rounded-lg px-3 text-[13px] font-medium transition-colors ${dashboardSection === item.section
-                    ? 'bg-violet-50 text-violet-700'
-                    : 'text-slate-600 hover:bg-slate-50 hover:text-slate-950'
-                    }`}
+                  className={`mb-0.5 flex h-10 w-full items-center gap-3 rounded-lg px-3 text-[13px] font-medium transition-colors ${
+                    dashboardSection === item.section
+                      ? isDarkUi
+                        ? 'bg-violet-500/15 text-violet-300'
+                        : 'bg-violet-50 text-violet-700'
+                      : isDarkUi
+                        ? 'text-neutral-400 hover:bg-[#262626] hover:text-neutral-100'
+                        : 'text-slate-600 hover:bg-slate-50 hover:text-slate-950'
+                  }`}
                 >
                   <Icon className="size-4" strokeWidth={1.8} />
                   <span className="flex-1 text-left">{item.label}</span>
@@ -4163,7 +4327,7 @@ export default function BioLinkApp() {
               );
             })}
 
-            <p className="mb-1 mt-5 px-3 text-[11px] font-medium text-slate-400">Tools</p>
+            <p className="mb-1 mt-5 px-3 text-[11px] font-medium text-neutral-500">Tools</p>
             {toolItems.map((item) => {
               const Icon = item.icon;
               return (
@@ -4171,7 +4335,15 @@ export default function BioLinkApp() {
                   key={item.label}
                   type="button"
                   onClick={() => setDashboardSection(item.section)}
-                  className="mb-0.5 flex h-10 w-full items-center gap-3 rounded-lg px-3 text-[13px] font-medium text-slate-600 transition-colors hover:bg-slate-50 hover:text-slate-950"
+                  className={`mb-0.5 flex h-10 w-full items-center gap-3 rounded-lg px-3 text-[13px] font-medium transition-colors ${
+                    dashboardSection === item.section
+                      ? isDarkUi
+                        ? 'bg-violet-500/15 text-violet-300'
+                        : 'bg-violet-50 text-violet-700'
+                      : isDarkUi
+                        ? 'text-neutral-400 hover:bg-[#262626] hover:text-neutral-100'
+                        : 'text-slate-600 hover:bg-slate-50 hover:text-slate-950'
+                  }`}
                 >
                   <Icon className="size-4" strokeWidth={1.8} />
                   <span>{item.label}</span>
@@ -4181,11 +4353,15 @@ export default function BioLinkApp() {
           </nav>
 
           {setupPercent < 100 && (
-              <div className="m-3 mb-4 rounded-xl border border-slate-200 p-4">
+              <div
+                className={`m-3 mb-4 rounded-xl border p-4 ${
+                  isDarkUi ? 'border-[#2E2E2E] bg-[#161616]' : 'border-slate-200'
+                }`}
+              >
                 <div className="mb-3 flex items-center gap-3">
                   <div className="relative grid size-12 place-items-center">
                     <svg viewBox="0 0 44 44" className="absolute inset-0 size-12 -rotate-90">
-                      <circle cx="22" cy="22" r="18" fill="none" stroke="#ede9fe" strokeWidth="5" />
+                      <circle cx="22" cy="22" r="18" fill="none" stroke={isDarkUi ? '#2E2E2E' : '#ede9fe'} strokeWidth="5" />
                       <circle
                         cx="22"
                         cy="22"
@@ -4197,13 +4373,13 @@ export default function BioLinkApp() {
                         strokeDasharray={`${(setupPercent / 100) * setupRingCircumference} ${setupRingCircumference}`}
                       />
                     </svg>
-                    <span className="text-xs font-bold text-violet-600">
+                    <span className="text-xs font-bold text-violet-500">
                       {setupPercent}%
                     </span>
                   </div>
                   <div>
                     <p className="text-xs font-semibold">Your setup checklist</p>
-                    <p className="mt-1 text-[11px] text-slate-500">
+                    <p className="mt-1 text-[11px] text-neutral-400">
                       {setupCompleted} of 6 complete
                     </p>
                   </div>
@@ -4221,7 +4397,15 @@ export default function BioLinkApp() {
           <button
             type="button"
             onClick={() => setDashboardSection('settings')}
-            className="mx-3 mb-3 flex h-10 items-center gap-3 rounded-lg px-3 text-[13px] font-medium text-slate-600 hover:bg-slate-50"
+            className={`mx-3 mb-3 flex h-10 items-center gap-3 rounded-lg px-3 text-[13px] font-medium ${
+              dashboardSection === 'settings'
+                ? isDarkUi
+                  ? 'bg-violet-500/15 text-violet-300'
+                  : 'bg-violet-50 text-violet-700'
+                : isDarkUi
+                  ? 'text-neutral-400 hover:bg-[#262626] hover:text-neutral-100'
+                  : 'text-slate-600 hover:bg-slate-50'
+            }`}
           >
             <Settings className="size-4" />
             Settings
@@ -4229,7 +4413,13 @@ export default function BioLinkApp() {
         </aside>
 
         <main className="lg:pl-[238px]">
-          <header className="sticky top-0 z-30 flex h-[72px] items-center border-b border-slate-200/70 bg-white/95 px-4 backdrop-blur lg:px-8">
+          <header
+            className={`sticky top-0 z-30 flex h-[72px] items-center border-b px-4 backdrop-blur lg:px-8 ${
+              isDarkUi
+                ? 'border-[#262626] bg-[#161616]/95'
+                : 'border-slate-200/70 bg-white/95'
+            }`}
+          >
             <Button
               type="button"
               variant="ghost"
@@ -4239,14 +4429,18 @@ export default function BioLinkApp() {
             >
               <PanelLeft className="size-5" />
             </Button>
-            <div className="hidden text-sm font-medium text-slate-500 sm:block">Dashboard</div>
+            <div className="hidden text-sm font-medium text-neutral-400 sm:block">Dashboard</div>
             <div className="ml-auto flex items-center gap-2">
               <Button
                 type="button"
                 variant="outline"
                 size="sm"
                 onClick={handleCopyShareUrl}
-                className="rounded-full border-slate-200 text-xs"
+                className={`rounded-full text-xs ${
+                  isDarkUi
+                    ? 'border-[#333333] bg-[#1E1E1E] text-neutral-200 hover:bg-[#262626]'
+                    : 'border-slate-200'
+                }`}
               >
                 {copied ? <Check className="size-3.5" /> : <Share2 className="size-3.5" />}
                 {copied ? 'Copied' : 'Share'}
@@ -4254,7 +4448,11 @@ export default function BioLinkApp() {
               <button
                 type="button"
                 onClick={handleLogout}
-                className="grid size-9 place-items-center rounded-full border border-slate-200 text-slate-500 lg:hidden"
+                className={`grid size-9 place-items-center rounded-full border lg:hidden ${
+                  isDarkUi
+                    ? 'border-[#333333] text-neutral-400'
+                    : 'border-slate-200 text-slate-500'
+                }`}
               >
                 <LogOut className="size-4" />
               </button>
@@ -4269,7 +4467,11 @@ export default function BioLinkApp() {
                     <button
                       type="button"
                       onClick={() => setDashboardSection('overview')}
-                      className="mb-2 flex items-center gap-1 text-xs font-semibold text-slate-500 hover:text-slate-900"
+                      className={`mb-2 flex items-center gap-1 text-xs font-semibold ${
+                        isDarkUi
+                          ? 'text-neutral-400 hover:text-neutral-100'
+                          : 'text-slate-500 hover:text-slate-900'
+                      }`}
                     >
                       <ArrowLeft className="size-3.5" /> Back to dashboard
                     </button>
@@ -4294,7 +4496,11 @@ export default function BioLinkApp() {
                 </div>
 
                 {dashboardSection === 'setup' && (
-                  <Card className="rounded-[18px] border-slate-200 shadow-none">
+                  <Card
+                    className={`rounded-[18px] shadow-none ${
+                      isDarkUi ? 'border-[#2E2E2E] bg-[#1E1E1E] text-neutral-100' : 'border-slate-200'
+                    }`}
+                  >
                     <CardContent className="space-y-3 p-5">
                       {[
                         ['Profile photo', Boolean(data.avatarUrl && data.avatarUrl !== DEFAULT_AVATAR_URL), 'header'],
@@ -4315,18 +4521,22 @@ export default function BioLinkApp() {
                             setDashboardView('editor');
                             setDashboardTab(tab as DashboardTab);
                           }}
-                          className="flex w-full items-center gap-3 rounded-xl border border-slate-200 p-4 text-left hover:border-violet-300"
+                          className={`flex w-full items-center gap-3 rounded-xl border p-4 text-left hover:border-violet-400 ${
+                            isDarkUi ? 'border-[#2E2E2E] bg-[#161616]' : 'border-slate-200'
+                          }`}
                         >
                           <span
                             className={`grid size-8 place-items-center rounded-full ${complete
                               ? 'bg-emerald-100 text-emerald-700'
-                              : 'bg-slate-100 text-slate-400'
+                              : isDarkUi
+                                ? 'bg-[#262626] text-neutral-400'
+                                : 'bg-slate-100 text-slate-400'
                               }`}
                           >
                             {complete ? <Check className="size-4" /> : <Plus className="size-4" />}
                           </span>
                           <span className="flex-1 text-sm font-semibold">{String(label)}</span>
-                          <ChevronRight className="size-4 text-slate-400" />
+                          <ChevronRight className="size-4 text-neutral-400" />
                         </button>
                       ))}
                     </CardContent>
@@ -4335,19 +4545,27 @@ export default function BioLinkApp() {
 
                 {dashboardSection === 'settings' && (
                   <div className="space-y-4">
-                    <Card className="rounded-[18px] border-slate-200 shadow-none">
+                    <Card
+                      className={`rounded-[18px] shadow-none ${
+                        isDarkUi ? 'border-[#2E2E2E] bg-[#1E1E1E] text-neutral-100' : 'border-slate-200'
+                      }`}
+                    >
                       <CardHeader className="px-5 py-4">
                         <CardTitle className="text-sm">Username Akun</CardTitle>
                       </CardHeader>
                       <CardContent className="space-y-3 px-5 pb-5">
-                        <p className="text-xs text-slate-500">
+                        <p className={`text-xs ${isDarkUi ? 'text-neutral-400' : 'text-slate-500'}`}>
                           Username ini digunakan pada awal URL semua halaman BioLink Anda:{' '}
-                          <span className="font-mono text-slate-800">
+                          <span className={`font-mono ${isDarkUi ? 'text-neutral-200' : 'text-slate-800'}`}>
                             {APP_URL.replace(/^https?:\/\//, '')}/{accountUsername || 'username'}/{data.name || 'name'}
                           </span>
                         </p>
-                        <div className="flex rounded-xl border border-slate-200">
-                          <span className="px-3 py-2.5 text-sm text-slate-400">
+                        <div
+                          className={`flex rounded-xl border ${
+                            isDarkUi ? 'border-[#333333] bg-[#262626]' : 'border-slate-200'
+                          }`}
+                        >
+                          <span className="px-3 py-2.5 text-sm text-neutral-400">
                             {APP_URL.replace(/^https?:\/\//, '')}/
                           </span>
                           <input
@@ -4359,7 +4577,7 @@ export default function BioLinkApp() {
                               )
                             }
                             disabled={isSavingAccountUsername}
-                            className="min-w-0 flex-1 rounded-r-xl px-1 py-2.5 text-sm outline-none"
+                            className="min-w-0 flex-1 rounded-r-xl bg-transparent px-1 py-2.5 text-sm outline-none"
                           />
                         </div>
                         <Button
@@ -4373,37 +4591,134 @@ export default function BioLinkApp() {
                       </CardContent>
                     </Card>
 
-                    <Card className="rounded-[18px] border-slate-200 shadow-none">
+                    {/* EDIT THEME SITUS WEB (DASHBOARD & EDITOR) */}
+                    <Card
+                      className={`rounded-[18px] shadow-none ${
+                        isDarkUi ? 'border-[#2E2E2E] bg-[#1E1E1E] text-neutral-100' : 'border-slate-200'
+                      }`}
+                    >
                       <CardHeader className="px-5 py-4">
-                        <CardTitle className="text-sm">Tema</CardTitle>
+                        <CardTitle className="text-sm">Tema Situs Web (Dashboard &amp; Editor)</CardTitle>
                       </CardHeader>
-                      <CardContent className="px-5 pb-5">
-                        <div className="flex items-center justify-between gap-4 rounded-xl border border-slate-200 p-4">
+                      <CardContent className="space-y-4 px-5 pb-5">
+                        <p className={`text-xs ${isDarkUi ? 'text-neutral-400' : 'text-slate-500'}`}>
+                          Pilih tema tampilan area kerja dashboard dan editor halaman BioLink Anda.
+                        </p>
+                        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                          {(
+                            [
+                              {
+                                id: 'light',
+                                label: 'Terang (Light)',
+                                desc: 'Tampilan bersih latar terang',
+                                icon: Sun,
+                              },
+                              {
+                                id: 'dark',
+                                label: 'Gelap (Dark)',
+                                desc: 'Latar gelap #161616 yang nyaman',
+                                icon: Moon,
+                              },
+                              {
+                                id: 'system',
+                                label: 'Ikuti Sistem',
+                                desc: 'Otomatis sesuai perangkat',
+                                icon: Monitor,
+                              },
+                            ] as {
+                              id: AppUiTheme;
+                              label: string;
+                              desc: string;
+                              icon: React.FC<{ className?: string }>;
+                            }[]
+                          ).map((item) => {
+                            const Icon = item.icon;
+                            const active = uiTheme === item.id;
+                            return (
+                              <button
+                                key={item.id}
+                                type="button"
+                                onClick={() => {
+                                  setUiTheme(item.id);
+                                  showToast(`Tema situs diatur ke ${item.label}`);
+                                }}
+                                className={`flex flex-col items-start gap-2 rounded-xl border p-4 text-left transition-all cursor-pointer ${
+                                  active
+                                    ? 'border-violet-500 bg-violet-500/10 ring-1 ring-violet-500'
+                                    : isDarkUi
+                                      ? 'border-[#2E2E2E] bg-[#161616] hover:border-[#3D3D3D]'
+                                      : 'border-slate-200 bg-white hover:border-slate-300'
+                                }`}
+                              >
+                                <div className="flex w-full items-center justify-between">
+                                  <span
+                                    className={`grid size-8 place-items-center rounded-lg ${
+                                      active
+                                        ? 'bg-violet-600 text-white'
+                                        : isDarkUi
+                                          ? 'bg-[#262626] text-neutral-300'
+                                          : 'bg-slate-100 text-slate-700'
+                                    }`}
+                                  >
+                                    <Icon className="size-4" />
+                                  </span>
+                                  {active && <Check className="size-4 text-violet-500" />}
+                                </div>
+                                <div>
+                                  <p className="text-xs font-bold">{item.label}</p>
+                                  <p
+                                    className={`mt-0.5 text-[11px] ${
+                                      isDarkUi ? 'text-neutral-400' : 'text-slate-500'
+                                    }`}
+                                  >
+                                    {item.desc}
+                                  </p>
+                                </div>
+                              </button>
+                            );
+                          })}
+                        </div>
+
+                        <div
+                          className={`flex items-center justify-between gap-4 rounded-xl border p-4 ${
+                            isDarkUi ? 'border-[#2E2E2E] bg-[#161616]' : 'border-slate-200'
+                          }`}
+                        >
                           <div>
                             <p className="text-sm font-semibold">
-                              Wallpaper, warna, dan gaya tombol
+                              Tema Halaman Publik BioLink
                             </p>
-                            <p className="mt-1 text-xs text-slate-500">
-                              Atur tampilan publik halaman Biolink Anda.
+                            <p
+                              className={`mt-1 text-xs ${
+                                isDarkUi ? 'text-neutral-400' : 'text-slate-500'
+                              }`}
+                            >
+                              Atur wallpaper, warna, dan gaya tombol untuk halaman publik Anda.
                             </p>
                           </div>
                           <Button
                             type="button"
                             variant="outline"
-                            className="shrink-0 rounded-full"
+                            className={`shrink-0 rounded-full ${
+                              isDarkUi ? 'border-[#333333] bg-[#262626] text-neutral-100 hover:bg-[#303030]' : ''
+                            }`}
                             onClick={() => {
                               setDashboardView('editor');
                               setDashboardTab('design');
                             }}
                           >
-                            <Palette className="size-4" /> Atur Tema
+                            <Palette className="size-4" /> Atur Tema BioLink
                           </Button>
                         </div>
                       </CardContent>
                     </Card>
 
                     {authProvider === 'email' && (
-                      <Card className="rounded-[18px] border-slate-200 shadow-none">
+                      <Card
+                        className={`rounded-[18px] shadow-none ${
+                          isDarkUi ? 'border-[#2E2E2E] bg-[#1E1E1E] text-neutral-100' : 'border-slate-200'
+                        }`}
+                      >
                         <CardHeader className="px-5 py-4">
                           <CardTitle className="text-sm">Ganti Password</CardTitle>
                         </CardHeader>
@@ -4413,21 +4728,27 @@ export default function BioLinkApp() {
                             value={newPassword}
                             onChange={(e) => setNewPassword(e.target.value)}
                             placeholder="Password baru"
-                            className="rounded-xl border border-slate-200 px-3 py-2.5 text-sm"
+                            className={`rounded-xl border px-3 py-2.5 text-sm ${
+                              isDarkUi ? 'border-[#333333] bg-[#262626] text-neutral-100' : 'border-slate-200'
+                            }`}
                           />
                           <input
                             type="password"
                             value={confirmPassword}
                             onChange={(e) => setConfirmPassword(e.target.value)}
                             placeholder="Konfirmasi password"
-                            className="rounded-xl border border-slate-200 px-3 py-2.5 text-sm"
+                            className={`rounded-xl border px-3 py-2.5 text-sm ${
+                              isDarkUi ? 'border-[#333333] bg-[#262626] text-neutral-100' : 'border-slate-200'
+                            }`}
                           />
                           <div className="md:col-span-2">
                             <Button
                               type="button"
                               variant="outline"
                               onClick={handleChangePassword}
-                              className="rounded-full"
+                              className={`rounded-full ${
+                                isDarkUi ? 'border-[#333333] bg-[#262626] text-neutral-100 hover:bg-[#303030]' : ''
+                              }`}
                             >
                               Ganti Password
                             </Button>
@@ -4436,14 +4757,30 @@ export default function BioLinkApp() {
                       </Card>
                     )}
 
-                    <Card className="rounded-[18px] border-rose-200 bg-rose-50/40 shadow-none">
+                    <Card
+                      className={`rounded-[18px] shadow-none ${
+                        isDarkUi
+                          ? 'border-rose-900/60 bg-rose-950/20 text-neutral-100'
+                          : 'border-rose-200 bg-rose-50/40'
+                      }`}
+                    >
                       <CardHeader className="px-5 py-4">
-                        <CardTitle className="text-sm text-rose-700">Zona Berbahaya</CardTitle>
+                        <CardTitle className="text-sm text-rose-500">Zona Berbahaya</CardTitle>
                       </CardHeader>
                       <CardContent className="flex items-center justify-between gap-4 px-5 pb-5">
                         <div>
-                          <p className="text-sm font-semibold text-slate-900">Hapus akun</p>
-                          <p className="mt-1 text-xs text-slate-500">
+                          <p
+                            className={`text-sm font-semibold ${
+                              isDarkUi ? 'text-neutral-100' : 'text-slate-900'
+                            }`}
+                          >
+                            Hapus akun
+                          </p>
+                          <p
+                            className={`mt-1 text-xs ${
+                              isDarkUi ? 'text-neutral-400' : 'text-slate-500'
+                            }`}
+                          >
                             Menghapus profil dan semua data halaman Biolink.
                           </p>
                         </div>
@@ -4462,7 +4799,11 @@ export default function BioLinkApp() {
 
                 {dashboardSection === 'discoverability' && (
                   <div className="space-y-4">
-                    <Card className="rounded-[18px] border-slate-200 shadow-none">
+                    <Card
+                      className={`rounded-[18px] shadow-none ${
+                        isDarkUi ? 'border-[#2E2E2E] bg-[#1E1E1E] text-neutral-100' : 'border-slate-200'
+                      }`}
+                    >
                       <CardHeader className="px-5 py-4">
                         <CardTitle className="text-sm">Pengaturan SEO</CardTitle>
                       </CardHeader>
@@ -4476,9 +4817,11 @@ export default function BioLinkApp() {
                             }
                             placeholder={data.displayName || data.name}
                             maxLength={60}
-                            className="w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm"
+                            className={`w-full rounded-xl border px-3 py-2.5 text-sm ${
+                              isDarkUi ? 'border-[#333333] bg-[#262626] text-neutral-100' : 'border-slate-200'
+                            }`}
                           />
-                          <p className="mt-1 text-[11px] text-slate-400">
+                          <p className="mt-1 text-[11px] text-neutral-400">
                             {(data.seoTitle || data.displayName).length}/60 karakter
                           </p>
                         </div>
@@ -4493,18 +4836,24 @@ export default function BioLinkApp() {
                             }
                             placeholder={data.bio || 'Deskripsi singkat halaman Biolink Anda'}
                             maxLength={160}
-                            className="min-h-24 w-full resize-none rounded-xl border border-slate-200 px-3 py-2.5 text-sm"
+                            className={`min-h-24 w-full resize-none rounded-xl border px-3 py-2.5 text-sm ${
+                              isDarkUi ? 'border-[#333333] bg-[#262626] text-neutral-100' : 'border-slate-200'
+                            }`}
                           />
-                          <p className="mt-1 text-[11px] text-slate-400">
+                          <p className="mt-1 text-[11px] text-neutral-400">
                             {(data.seoDescription || data.bio).length}/160 karakter
                           </p>
                         </div>
-                        <div className="flex items-center justify-between rounded-xl border border-slate-200 p-4">
+                        <div
+                          className={`flex items-center justify-between rounded-xl border p-4 ${
+                            isDarkUi ? 'border-[#2E2E2E] bg-[#161616]' : 'border-slate-200'
+                          }`}
+                        >
                           <div>
                             <p className="text-sm font-semibold">
                               Mencegah indeks mesin pencari
                             </p>
-                            <p className="mt-1 text-xs text-slate-500">
+                            <p className="mt-1 text-xs text-neutral-400">
                               Aktifkan <strong>noindex</strong> jika halaman belum ingin muncul di
                               Google.
                             </p>
@@ -4527,19 +4876,27 @@ export default function BioLinkApp() {
                       </CardContent>
                     </Card>
 
-                    <Card className="rounded-[18px] border-slate-200 shadow-none">
+                    <Card
+                      className={`rounded-[18px] shadow-none ${
+                        isDarkUi ? 'border-[#2E2E2E] bg-[#1E1E1E] text-neutral-100' : 'border-slate-200'
+                      }`}
+                    >
                       <CardHeader className="px-5 py-4">
                         <CardTitle className="text-sm">Pratinjau hasil pencarian</CardTitle>
                       </CardHeader>
                       <CardContent className="px-5 pb-5">
-                        <div className="rounded-xl border border-slate-200 p-4">
-                          <p className="text-[12px] text-emerald-700">
+                        <div
+                          className={`rounded-xl border p-4 ${
+                            isDarkUi ? 'border-[#2E2E2E] bg-[#161616]' : 'border-slate-200'
+                          }`}
+                        >
+                          <p className="text-[12px] text-emerald-500">
                             {getPublicProfileUrl(accountUsername, data.name)}
                           </p>
-                          <p className="mt-1 text-lg font-medium text-sky-700">
+                          <p className="mt-1 text-lg font-medium text-sky-500">
                             {data.seoTitle || data.displayName || data.name}
                           </p>
-                          <p className="mt-1 text-xs leading-5 text-slate-600">
+                          <p className={`mt-1 text-xs leading-5 ${isDarkUi ? 'text-neutral-400' : 'text-slate-600'}`}>
                             {data.seoDescription || data.bio || 'Deskripsi halaman Biolink Anda.'}
                           </p>
                         </div>
@@ -4549,37 +4906,109 @@ export default function BioLinkApp() {
                 )}
 
                 {dashboardSection === 'messaging' && (
-                  <Card className="rounded-[18px] border-slate-200 shadow-none">
-                    <CardContent className="p-5">
-                      <label className="mb-2 block text-sm font-semibold">Announcement</label>
-                      <textarea
-                        value={draftMessage}
-                        onChange={(e) => setDraftMessage(e.target.value)}
-                        placeholder="Write a message to your audience..."
-                        className="min-h-32 w-full resize-none rounded-xl border border-slate-200 p-3 text-sm"
-                      />
-                      <Button
-                        type="button"
-                        onClick={() => {
-                          if (!draftMessage.trim()) return showToast('Tuliskan pesan terlebih dahulu');
-                          showToast('Pesan berhasil disimpan');
-                        }}
-                        className="mt-3 rounded-full bg-violet-600 hover:bg-violet-700"
-                      >
-                        Save draft
-                      </Button>
+                  <Card
+                    className={`rounded-[18px] shadow-none ${
+                      isDarkUi ? 'border-[#2E2E2E] bg-[#1E1E1E] text-neutral-100' : 'border-slate-200'
+                    }`}
+                  >
+                    <CardContent className="space-y-4 p-5">
+                      <div className="flex items-center justify-between">
+                        <div>
+                          <label className="block text-sm font-semibold">Kirim Email ke Subscriber</label>
+                          <p className="text-xs text-neutral-400">
+                            Pesan akan dikirim ke seluruh email yang terdaftar di menu Audience.
+                          </p>
+                        </div>
+                        <span className="rounded-full bg-violet-500/15 px-3 py-1 text-xs font-semibold text-violet-400">
+                          {audienceList.length} penerima
+                        </span>
+                      </div>
+
+                      <div>
+                        <label className="mb-1.5 block text-xs font-semibold">Subjek Email</label>
+                        <input
+                          type="text"
+                          value={messageSubject}
+                          onChange={(e) => setMessageSubject(e.target.value)}
+                          placeholder={`Update terbaru dari ${data.displayName || accountUsername}`}
+                          className={`w-full rounded-xl border px-3 py-2.5 text-sm ${
+                            isDarkUi ? 'border-[#333333] bg-[#262626] text-neutral-100' : 'border-slate-200'
+                          }`}
+                        />
+                      </div>
+
+                      <div>
+                        <label className="mb-1.5 block text-xs font-semibold">Isi Pesan</label>
+                        <textarea
+                          value={draftMessage}
+                          onChange={(e) => setDraftMessage(e.target.value)}
+                          placeholder="Tulis pengumuman atau kabar terbaru untuk subscriber Anda..."
+                          className={`min-h-36 w-full resize-none rounded-xl border p-3 text-sm ${
+                            isDarkUi ? 'border-[#333333] bg-[#262626] text-neutral-100' : 'border-slate-200'
+                          }`}
+                        />
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-2.5">
+                        <Button
+                          type="button"
+                          disabled={isSendingEmail || audienceList.length === 0}
+                          onClick={() => void handleSendAudienceEmail()}
+                          className="rounded-full bg-violet-600 hover:bg-violet-700"
+                        >
+                          {isSendingEmail ? (
+                            <>
+                              <Loader2 className="size-4 animate-spin" /> Mengirim...
+                            </>
+                          ) : (
+                            <>
+                              <Send className="size-4" /> Kirim ke {audienceList.length} Subscriber
+                            </>
+                          )}
+                        </Button>
+
+                        <Button
+                          type="button"
+                          variant="outline"
+                          onClick={() => {
+                            if (!draftMessage.trim()) return showToast('Tuliskan pesan terlebih dahulu');
+                            showToast('Draft pesan disimpan');
+                          }}
+                          className={`rounded-full ${
+                            isDarkUi ? 'border-[#333333] bg-[#262626] text-neutral-200 hover:bg-[#303030]' : ''
+                          }`}
+                        >
+                          Simpan Draft
+                        </Button>
+                      </div>
+
+                      {audienceList.length === 0 && (
+                        <p className="text-xs text-amber-500">
+                          Belum ada subscriber. Tambahkan email di menu Audience atau bagikan halaman BioLink Anda agar pengunjung dapat mendaftar lewat form &ldquo;Dapatkan update&rdquo;.
+                        </p>
+                      )}
                     </CardContent>
                   </Card>
                 )}
 
                 {dashboardSection === 'audience' && (
                   <div className="space-y-4">
-                    <Card className="rounded-[18px] border-slate-200 shadow-none">
+                    <Card
+                      className={`rounded-[18px] shadow-none ${
+                        isDarkUi ? 'border-[#2E2E2E] bg-[#1E1E1E] text-neutral-100' : 'border-slate-200'
+                      }`}
+                    >
                       <CardContent className="p-5">
                         <div className="mb-4 flex items-start justify-between gap-4">
                           <div>
-                            <p className="text-sm font-bold text-slate-900">Audience Manager</p>
-                            <p className="mt-1 text-xs leading-5 text-slate-500">
+                            <p
+                              className={`text-sm font-bold ${
+                                isDarkUi ? 'text-neutral-100' : 'text-slate-900'
+                              }`}
+                            >
+                              Audience Manager
+                            </p>
+                            <p className="mt-1 text-xs leading-5 text-neutral-400">
                               Simpan email pengunjung yang memberikan izin, lalu gunakan daftar ini
                               untuk update, promo, atau komunikasi pribadi.
                             </p>
@@ -4597,7 +5026,9 @@ export default function BioLinkApp() {
                             value={audienceEmail}
                             onChange={(e) => setAudienceEmail(e.target.value)}
                             placeholder="nama@email.com"
-                            className="min-w-0 flex-1 rounded-xl border border-slate-200 px-3 py-2.5 text-sm"
+                            className={`min-w-0 flex-1 rounded-xl border px-3 py-2.5 text-sm ${
+                              isDarkUi ? 'border-[#333333] bg-[#262626] text-neutral-100' : 'border-slate-200'
+                            }`}
                           />
                           <Button
                             type="submit"
@@ -4606,11 +5037,11 @@ export default function BioLinkApp() {
                             <Plus className="size-4" /> Tambah
                           </Button>
                         </form>
-                        <p className="mt-2 text-[11px] text-slate-500">
+                        <p className="mt-2 text-[11px] text-neutral-400">
                           Tambahkan kontak yang sudah memberi izin untuk menerima update.
                         </p>
                         {audienceFeedback && (
-                          <p role="status" className="mt-2 text-xs text-slate-600">
+                          <p role="status" className="mt-2 text-xs text-neutral-300">
                             {audienceFeedback}
                           </p>
                         )}
@@ -4621,7 +5052,9 @@ export default function BioLinkApp() {
                             value={audienceQuery}
                             onChange={(e) => setAudienceQuery(e.target.value)}
                             placeholder="Cari audience..."
-                            className="min-w-0 flex-1 rounded-xl border border-slate-200 px-3 py-2 text-sm"
+                            className={`min-w-0 flex-1 rounded-xl border px-3 py-2 text-sm ${
+                              isDarkUi ? 'border-[#333333] bg-[#262626] text-neutral-100' : 'border-slate-200'
+                            }`}
                           />
                           <Button
                             type="button"
@@ -4658,14 +5091,16 @@ export default function BioLinkApp() {
                             .map((contact) => (
                               <div
                                 key={contact.id}
-                                className="flex items-center rounded-xl border border-slate-200 px-3 py-2.5 text-sm"
+                                className={`flex items-center rounded-xl border px-3 py-2.5 text-sm ${
+                                  isDarkUi ? 'border-[#2E2E2E] bg-[#161616]' : 'border-slate-200'
+                                }`}
                               >
-                                <Mail className="mr-2 size-4 text-slate-400" />
+                                <Mail className="mr-2 size-4 text-neutral-400" />
                                 <span className="flex-1 truncate">{contact.email}</span>
                                 <button
                                   type="button"
                                   onClick={() => void handleRemoveAudienceContact(contact)}
-                                  className="rounded-full p-1 text-slate-400 hover:bg-rose-50 hover:text-rose-600"
+                                  className="rounded-full p-1 text-neutral-400 hover:bg-rose-50 hover:text-rose-600"
                                   title="Hapus audience"
                                   aria-label={`Hapus ${contact.email}`}
                                 >
@@ -4675,12 +5110,12 @@ export default function BioLinkApp() {
                             ))}
 
                           {audienceLoading && (
-                            <p className="py-4 text-center text-sm text-slate-500">
+                            <p className="py-4 text-center text-sm text-neutral-400">
                               Memuat audience...
                             </p>
                           )}
                           {!audienceLoading && audienceList.length === 0 && (
-                            <p className="rounded-xl border border-dashed border-slate-300 py-6 text-center text-sm text-slate-500">
+                            <p className="rounded-xl border border-dashed border-neutral-600 py-6 text-center text-sm text-neutral-400">
                               Belum ada kontak audience.
                             </p>
                           )}
@@ -4688,7 +5123,7 @@ export default function BioLinkApp() {
                             audienceList.filter((email) =>
                               email.email.includes(audienceQuery.trim().toLowerCase())
                             ).length === 0 && (
-                              <p className="py-4 text-center text-sm text-slate-500">
+                              <p className="py-4 text-center text-sm text-neutral-400">
                                 Tidak ada audience yang cocok.
                               </p>
                             )}
@@ -4701,28 +5136,40 @@ export default function BioLinkApp() {
                 {dashboardSection === 'insights' && (
                   <div className="space-y-4">
                     <div className="flex items-center justify-between gap-3">
-                      <p className="text-xs font-semibold text-slate-700">Performa seluruh link</p>
-                      <span className="rounded-full bg-slate-100 px-3 py-1 text-[11px] text-slate-500">
+                      <p className={`text-xs font-semibold ${isDarkUi ? 'text-neutral-300' : 'text-slate-700'}`}>Performa seluruh link</p>
+                      <span className={`rounded-full px-3 py-1 text-[11px] ${isDarkUi ? 'bg-[#262626] text-neutral-400' : 'bg-slate-100 text-slate-500'}`}>
                         Data klik kumulatif
                       </span>
                     </div>
 
                     <div className="grid gap-4 md:grid-cols-3">
-                      <Card className="rounded-[18px] border-slate-200 shadow-none">
+                      <Card
+                        className={`rounded-[18px] shadow-none ${
+                          isDarkUi ? 'border-[#2E2E2E] bg-[#1E1E1E] text-neutral-100' : 'border-slate-200'
+                        }`}
+                      >
                         <CardContent className="p-5">
-                          <p className="text-xs text-slate-500">Total klik link</p>
+                          <p className="text-xs text-neutral-400">Total klik link</p>
                           <p className="mt-2 text-3xl font-bold">{totalClicks}</p>
                         </CardContent>
                       </Card>
-                      <Card className="rounded-[18px] border-slate-200 shadow-none">
+                      <Card
+                        className={`rounded-[18px] shadow-none ${
+                          isDarkUi ? 'border-[#2E2E2E] bg-[#1E1E1E] text-neutral-100' : 'border-slate-200'
+                        }`}
+                      >
                         <CardContent className="p-5">
-                          <p className="text-xs text-slate-500">Link aktif</p>
+                          <p className="text-xs text-neutral-400">Link aktif</p>
                           <p className="mt-2 text-3xl font-bold">{activeLinks}</p>
                         </CardContent>
                       </Card>
-                      <Card className="rounded-[18px] border-slate-200 shadow-none">
+                      <Card
+                        className={`rounded-[18px] shadow-none ${
+                          isDarkUi ? 'border-[#2E2E2E] bg-[#1E1E1E] text-neutral-100' : 'border-slate-200'
+                        }`}
+                      >
                         <CardContent className="p-5">
-                          <p className="text-xs text-slate-500">Rata-rata per link aktif</p>
+                          <p className="text-xs text-neutral-400">Rata-rata per link aktif</p>
                           <p className="mt-2 text-3xl font-bold">
                             {activeLinks === 0 ? 0 : (totalClicks / activeLinks).toFixed(1)}
                           </p>
@@ -4730,10 +5177,14 @@ export default function BioLinkApp() {
                       </Card>
                     </div>
 
-                    <Card className="rounded-[18px] border-slate-200 shadow-none">
+                    <Card
+                      className={`rounded-[18px] shadow-none ${
+                        isDarkUi ? 'border-[#2E2E2E] bg-[#1E1E1E] text-neutral-100' : 'border-slate-200'
+                      }`}
+                    >
                       <CardHeader className="flex-row items-center justify-between gap-3 px-5 py-4">
                         <CardTitle className="text-sm">Link paling sering diklik</CardTitle>
-                        <div className="flex rounded-full bg-slate-100 p-1">
+                        <div className={`flex rounded-full p-1 ${isDarkUi ? 'bg-[#262626]' : 'bg-slate-100'}`}>
                           {(
                             [
                               ['horizontal', 'Batang'],
@@ -4746,8 +5197,12 @@ export default function BioLinkApp() {
                               type="button"
                               onClick={() => setLinkChartType(type)}
                               className={`rounded-full px-2.5 py-1.5 text-[10px] font-semibold transition-colors ${linkChartType === type
-                                ? 'bg-white text-violet-700 shadow-sm'
-                                : 'text-slate-500 hover:text-slate-800'
+                                ? isDarkUi
+                                  ? 'bg-[#161616] text-violet-400 shadow-sm'
+                                  : 'bg-white text-violet-700 shadow-sm'
+                                : isDarkUi
+                                  ? 'text-neutral-400 hover:text-neutral-200'
+                                  : 'text-slate-500 hover:text-slate-800'
                                 }`}
                             >
                               {label}
@@ -4757,7 +5212,7 @@ export default function BioLinkApp() {
                       </CardHeader>
                       <CardContent className="px-5 pb-5">
                         {actualLinks.length === 0 ? (
-                          <div className="rounded-xl border border-dashed border-slate-300 py-8 text-center text-sm text-slate-500">
+                          <div className="rounded-xl border border-dashed border-neutral-600 py-8 text-center text-sm text-neutral-400">
                             Belum ada link untuk dianalisis.
                           </div>
                         ) : (
@@ -4779,13 +5234,13 @@ export default function BioLinkApp() {
                             if (linkChartType === 'vertical') {
                               return (
                                 <div className="mt-2 overflow-x-auto">
-                                  <div className="flex h-64 min-w-[420px] items-end gap-3 border-b border-slate-200 px-2">
+                                  <div className="flex h-64 min-w-[420px] items-end gap-3 border-b border-neutral-700 px-2">
                                     {sortedLinks.map((link, index) => (
                                       <div
                                         key={link.id}
                                         className="flex min-w-0 flex-1 flex-col items-center justify-end gap-2"
                                       >
-                                        <span className="text-[10px] font-bold text-slate-600">
+                                        <span className={`text-[10px] font-bold ${isDarkUi ? 'text-neutral-300' : 'text-slate-600'}`}>
                                           {link.clicks}
                                         </span>
                                         <div
@@ -4797,7 +5252,7 @@ export default function BioLinkApp() {
                                           }}
                                           title={`${link.title}: ${link.clicks} klik`}
                                         />
-                                        <p className="h-8 w-full overflow-hidden text-center text-[9px] leading-3 text-slate-500 line-clamp-2">
+                                        <p className="h-8 w-full overflow-hidden text-center text-[9px] leading-3 text-neutral-400 line-clamp-2">
                                           {link.title}
                                         </p>
                                       </div>
@@ -4824,14 +5279,14 @@ export default function BioLinkApp() {
                                     style={{
                                       background:
                                         total === 0
-                                          ? '#f1f5f9'
+                                          ? isDarkUi ? '#262626' : '#f1f5f9'
                                           : `conic-gradient(${segments.join(', ')})`,
                                     }}
                                   >
-                                    <div className="absolute inset-[28px] grid place-items-center rounded-full bg-white text-center">
+                                    <div className={`absolute inset-[28px] grid place-items-center rounded-full text-center ${isDarkUi ? 'bg-[#1E1E1E]' : 'bg-white'}`}>
                                       <div>
-                                        <p className="text-2xl font-bold text-slate-900">{total}</p>
-                                        <p className="text-[10px] text-slate-500">total klik</p>
+                                        <p className={`text-2xl font-bold ${isDarkUi ? 'text-neutral-100' : 'text-slate-900'}`}>{total}</p>
+                                        <p className="text-[10px] text-neutral-400">total klik</p>
                                       </div>
                                     </div>
                                   </div>
@@ -4848,13 +5303,13 @@ export default function BioLinkApp() {
                                                 chartColors[index % chartColors.length],
                                             }}
                                           />
-                                          <span className="min-w-0 flex-1 truncate text-slate-700">
+                                          <span className={`min-w-0 flex-1 truncate ${isDarkUi ? 'text-neutral-300' : 'text-slate-700'}`}>
                                             {link.title}
                                           </span>
-                                          <span className="font-bold text-slate-800">
+                                          <span className={`font-bold ${isDarkUi ? 'text-neutral-200' : 'text-slate-800'}`}>
                                             {link.clicks}
                                           </span>
-                                          <span className="w-10 text-right text-slate-400">
+                                          <span className="w-10 text-right text-neutral-400">
                                             {percent}%
                                           </span>
                                         </div>
@@ -4872,17 +5327,17 @@ export default function BioLinkApp() {
                                   return (
                                     <div key={link.id}>
                                       <div className="mb-1.5 flex items-center gap-2">
-                                        <span className="grid size-6 shrink-0 place-items-center rounded-full bg-slate-100 text-[11px] font-bold text-slate-500">
+                                        <span className={`grid size-6 shrink-0 place-items-center rounded-full text-[11px] font-bold ${isDarkUi ? 'bg-[#262626] text-neutral-400' : 'bg-slate-100 text-slate-500'}`}>
                                           {index + 1}
                                         </span>
-                                        <p className="min-w-0 flex-1 truncate text-xs font-semibold text-slate-800">
+                                        <p className={`min-w-0 flex-1 truncate text-xs font-semibold ${isDarkUi ? 'text-neutral-200' : 'text-slate-800'}`}>
                                           {link.title}
                                         </p>
-                                        <span className="text-xs font-bold text-slate-600">
+                                        <span className={`text-xs font-bold ${isDarkUi ? 'text-neutral-300' : 'text-slate-600'}`}>
                                           {link.clicks} klik
                                         </span>
                                       </div>
-                                      <div className="h-2.5 overflow-hidden rounded-full bg-slate-100">
+                                      <div className={`h-2.5 overflow-hidden rounded-full ${isDarkUi ? 'bg-[#262626]' : 'bg-slate-100'}`}>
                                         <div
                                           className="h-full rounded-full transition-all"
                                           style={{
@@ -4907,11 +5362,15 @@ export default function BioLinkApp() {
                 {dashboardSection === 'business-cards' && (
                   <div className="space-y-4">
                     {showBusinessCardIntro && (
-                      <div className="relative rounded-[18px] border border-slate-200 bg-white px-5 py-5">
+                      <div
+                        className={`relative rounded-[18px] border px-5 py-5 ${
+                          isDarkUi ? 'border-[#2E2E2E] bg-[#1E1E1E] text-neutral-100' : 'border-slate-200 bg-white'
+                        }`}
+                      >
                         <button
                           type="button"
                           onClick={() => setShowBusinessCardIntro(false)}
-                          className="absolute right-4 top-4 rounded-full p-1 text-slate-400 hover:bg-slate-100"
+                          className="absolute right-4 top-4 rounded-full p-1 text-neutral-400 hover:bg-neutral-500/10"
                           aria-label="Close"
                         >
                           <X className="size-4" />
@@ -4926,7 +5385,7 @@ export default function BioLinkApp() {
                             ['Save', 'New contacts appear in your Audience Manager'],
                           ].map(([icon, text]) => (
                             <div key={icon} className="px-2">
-                              <div className="mx-auto mb-2 grid size-8 place-items-center rounded-lg border border-slate-200">
+                              <div className="mx-auto mb-2 grid size-8 place-items-center rounded-lg border border-neutral-600">
                                 {icon === 'QR' ? (
                                   <QrCode className="size-4" />
                                 ) : icon === 'Share' ? (
@@ -4935,7 +5394,7 @@ export default function BioLinkApp() {
                                   <Users className="size-4" />
                                 )}
                               </div>
-                              <p className="text-[11px] leading-4 text-slate-600">{text}</p>
+                              <p className="text-[11px] leading-4 text-neutral-400">{text}</p>
                             </div>
                           ))}
                         </div>
@@ -4994,29 +5453,35 @@ export default function BioLinkApp() {
                         </CardContent>
                       </Card>
 
-                      <Card className="rounded-[18px] border-slate-200 shadow-none">
+                      <Card
+                        className={`rounded-[18px] shadow-none ${
+                          isDarkUi ? 'border-[#2E2E2E] bg-[#1E1E1E] text-neutral-100' : 'border-slate-200'
+                        }`}
+                      >
                         <CardContent className="space-y-5 p-5">
                           <div>
                             <h3 className="text-sm font-bold">Card style</h3>
-                            <p className="mt-1 text-xs text-slate-500">
+                            <p className="mt-1 text-xs text-neutral-400">
                               Set your display name, background color and QR destination.
                             </p>
                           </div>
 
                           <div>
-                            <label className="mb-1.5 block text-xs font-semibold text-slate-700">
+                            <label className="mb-1.5 block text-xs font-semibold">
                               Display name
                             </label>
                             <input
                               value={businessCardName}
                               maxLength={30}
                               onChange={(e) => setBusinessCardName(e.target.value)}
-                              className="w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm outline-none focus:border-violet-400"
+                              className={`w-full rounded-xl border px-3 py-2.5 text-sm outline-none focus:border-violet-400 ${
+                                isDarkUi ? 'border-[#333333] bg-[#262626] text-neutral-100' : 'border-slate-200'
+                              }`}
                             />
                           </div>
 
                           <div>
-                            <label className="mb-2 block text-xs font-semibold text-slate-700">
+                            <label className="mb-2 block text-xs font-semibold">
                               Background color
                             </label>
                             <div className="flex flex-wrap gap-2">
@@ -5027,7 +5492,7 @@ export default function BioLinkApp() {
                                 '#D95B5B',
                                 '#2487E8',
                                 '#6DBB67',
-                                '#1F2937',
+                                '#161616',
                                 '#C66DAD',
                               ].map((color) => (
                                 <button
@@ -5090,13 +5555,17 @@ export default function BioLinkApp() {
                       </Card>
                     </div>
 
-                    <Card className="rounded-[18px] border-slate-200 shadow-none">
+                    <Card
+                      className={`rounded-[18px] shadow-none ${
+                        isDarkUi ? 'border-[#2E2E2E] bg-[#1E1E1E] text-neutral-100' : 'border-slate-200'
+                      }`}
+                    >
                       <CardContent className="flex items-center justify-between gap-4 p-5">
                         <div>
                           <p className="text-sm font-semibold">
                             Let visitors share their details back
                           </p>
-                          <p className="mt-1 text-xs text-slate-500">
+                          <p className="mt-1 text-xs text-neutral-400">
                             Collect a name and email from people who follow your BioLink.
                           </p>
                         </div>
@@ -5114,7 +5583,11 @@ export default function BioLinkApp() {
                       </CardContent>
                     </Card>
 
-                    <Card className="rounded-[18px] border-slate-200 shadow-none">
+                    <Card
+                      className={`rounded-[18px] shadow-none ${
+                        isDarkUi ? 'border-[#2E2E2E] bg-[#1E1E1E] text-neutral-100' : 'border-slate-200'
+                      }`}
+                    >
                       <CardContent className="p-5">
                         <button
                           type="button"
@@ -5123,12 +5596,12 @@ export default function BioLinkApp() {
                         >
                           <div>
                             <p className="text-sm font-semibold">Let visitors save your contact</p>
-                            <p className="mt-1 text-xs text-slate-500">
+                            <p className="mt-1 text-xs text-neutral-400">
                               Enable a downloadable contact card from this business card.
                             </p>
                           </div>
                           <span className="ml-4 flex shrink-0 items-center gap-2">
-                            {!showContactFields && <Plus className="size-4 text-slate-500" />}
+                            {!showContactFields && <Plus className="size-4 text-neutral-400" />}
                             <span
                               className={`h-6 w-11 rounded-full p-0.5 ${saveContactEnabled ? 'bg-violet-600' : 'bg-slate-200'
                                 }`}
@@ -5145,7 +5618,7 @@ export default function BioLinkApp() {
                           <button
                             type="button"
                             onClick={() => setShowContactFields((value) => !value)}
-                            className="mt-3 text-xs font-semibold text-violet-600"
+                            className="mt-3 text-xs font-semibold text-violet-500"
                           >
                             {showContactFields ? 'Hide contact details' : 'Edit contact details'}
                           </button>
@@ -5159,7 +5632,9 @@ export default function BioLinkApp() {
                                 value={contactPhone}
                                 onChange={(e) => setContactPhone(e.target.value)}
                                 placeholder="+62..."
-                                className="w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm"
+                                className={`w-full rounded-xl border px-3 py-2.5 text-sm ${
+                                  isDarkUi ? 'border-[#333333] bg-[#262626] text-neutral-100' : 'border-slate-200'
+                                }`}
                               />
                             </div>
                             <div>
@@ -5169,7 +5644,9 @@ export default function BioLinkApp() {
                                 value={contactEmail}
                                 onChange={(e) => setContactEmail(e.target.value)}
                                 placeholder="name@example.com"
-                                className="w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm"
+                                className={`w-full rounded-xl border px-3 py-2.5 text-sm ${
+                                  isDarkUi ? 'border-[#333333] bg-[#262626] text-neutral-100' : 'border-slate-200'
+                                }`}
                               />
                             </div>
                           </div>
@@ -5180,19 +5657,27 @@ export default function BioLinkApp() {
                 )}
 
                 {dashboardSection === 'social-planner' && (
-                  <Card className="rounded-[18px] border-slate-200 shadow-none">
+                  <Card
+                    className={`rounded-[18px] shadow-none ${
+                      isDarkUi ? 'border-[#2E2E2E] bg-[#1E1E1E] text-neutral-100' : 'border-slate-200'
+                    }`}
+                  >
                     <CardContent className="space-y-3 p-5">
                       <textarea
                         value={plannedPost}
                         onChange={(e) => setPlannedPost(e.target.value)}
                         placeholder="Post caption..."
-                        className="min-h-28 w-full rounded-xl border border-slate-200 p-3 text-sm"
+                        className={`min-h-28 w-full rounded-xl border p-3 text-sm ${
+                          isDarkUi ? 'border-[#333333] bg-[#262626] text-neutral-100' : 'border-slate-200'
+                        }`}
                       />
                       <input
                         type="datetime-local"
                         value={plannedDate}
                         onChange={(e) => setPlannedDate(e.target.value)}
-                        className="w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm"
+                        className={`w-full rounded-xl border px-3 py-2.5 text-sm ${
+                          isDarkUi ? 'border-[#333333] bg-[#262626] text-neutral-100' : 'border-slate-200'
+                        }`}
                       />
                       <Button
                         type="button"
@@ -5210,12 +5695,16 @@ export default function BioLinkApp() {
                 )}
 
                 {dashboardSection === 'instagram-auto-reply' && (
-                  <Card className="rounded-[18px] border-slate-200 shadow-none">
+                  <Card
+                    className={`rounded-[18px] shadow-none ${
+                      isDarkUi ? 'border-[#2E2E2E] bg-[#1E1E1E] text-neutral-100' : 'border-slate-200'
+                    }`}
+                  >
                     <CardContent className="space-y-4 p-5">
                       <div className="flex items-center justify-between">
                         <div>
                           <p className="text-sm font-semibold">Auto-reply</p>
-                          <p className="text-xs text-slate-500">Reply to new direct messages</p>
+                          <p className="text-xs text-neutral-400">Reply to new direct messages</p>
                         </div>
                         <button
                           type="button"
@@ -5232,7 +5721,9 @@ export default function BioLinkApp() {
                       <textarea
                         value={autoReplyMessage}
                         onChange={(e) => setAutoReplyMessage(e.target.value)}
-                        className="min-h-24 w-full rounded-xl border border-slate-200 p-3 text-sm"
+                        className={`min-h-24 w-full rounded-xl border p-3 text-sm ${
+                          isDarkUi ? 'border-[#333333] bg-[#262626] text-neutral-100' : 'border-slate-200'
+                        }`}
                       />
                       <Button
                         type="button"
@@ -5246,14 +5737,20 @@ export default function BioLinkApp() {
                 )}
 
                 {dashboardSection === 'link-shortener' && (
-                  <Card className="rounded-[18px] border-slate-200 shadow-none">
+                  <Card
+                    className={`rounded-[18px] shadow-none ${
+                      isDarkUi ? 'border-[#2E2E2E] bg-[#1E1E1E] text-neutral-100' : 'border-slate-200'
+                    }`}
+                  >
                     <CardContent className="p-5">
                       <p className="mb-2 text-sm font-semibold">Public link</p>
                       <div className="flex gap-2">
                         <input
                           readOnly
                           value={getPublicProfileUrl(accountUsername, data.name)}
-                          className="min-w-0 flex-1 rounded-xl border border-slate-200 px-3 py-2.5 text-sm"
+                          className={`min-w-0 flex-1 rounded-xl border px-3 py-2.5 text-sm ${
+                            isDarkUi ? 'border-[#333333] bg-[#262626] text-neutral-100' : 'border-slate-200'
+                          }`}
                         />
                         <Button type="button" onClick={handleCopyShareUrl} className="rounded-full">
                           <Copy className="size-4" /> Copy
@@ -5273,7 +5770,11 @@ export default function BioLinkApp() {
                     <button
                       type="button"
                       onClick={() => setDashboardView('editor')}
-                      className="hidden items-center gap-2 rounded-full px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-white sm:flex"
+                      className={`hidden items-center gap-2 rounded-full px-3 py-2 text-xs font-semibold sm:flex ${
+                        isDarkUi
+                          ? 'text-neutral-300 hover:bg-[#1E1E1E]'
+                          : 'text-slate-700 hover:bg-white'
+                      }`}
                     >
                       {APP_URL.replace(/^https?:\/\//, '')}/{accountUsername}/{data.name}
                       <Share2 className="size-3.5" />
@@ -5361,11 +5862,21 @@ export default function BioLinkApp() {
                       type="button"
                       onClick={openCreateProfileQuickSetup}
                       disabled={isCreatingProfile}
-                      className="group grid h-[278px] w-[218px] place-items-center rounded-[17px] border-2 border-dashed border-slate-300 bg-white text-slate-400 transition-colors hover:border-violet-400 hover:bg-violet-50 hover:text-violet-600 disabled:cursor-wait disabled:opacity-60 cursor-pointer"
+                      className={`group grid h-[278px] w-[218px] place-items-center rounded-[17px] border-2 border-dashed text-neutral-400 transition-colors hover:border-violet-400 hover:text-violet-500 disabled:cursor-wait disabled:opacity-60 cursor-pointer ${
+                        isDarkUi
+                          ? 'border-[#333333] bg-[#1E1E1E] hover:bg-violet-500/10'
+                          : 'border-slate-300 bg-white hover:bg-violet-50'
+                      }`}
                       aria-label="Tambah BioLink (Quick Setup)"
                       title="Tambah BioLink (Quick Setup)"
                     >
-                      <span className="grid size-12 place-items-center rounded-full border border-slate-200 bg-slate-50 text-slate-500 shadow-sm transition-colors group-hover:border-violet-200 group-hover:text-violet-600">
+                      <span
+                        className={`grid size-12 place-items-center rounded-full border shadow-sm transition-colors group-hover:border-violet-200 group-hover:text-violet-500 ${
+                          isDarkUi
+                            ? 'border-[#333333] bg-[#262626] text-neutral-400'
+                            : 'border-slate-200 bg-slate-50 text-slate-500'
+                        }`}
+                      >
                         {isCreatingProfile ? (
                           <Loader2 className="size-5 animate-spin" />
                         ) : (
@@ -5386,21 +5897,23 @@ export default function BioLinkApp() {
                       onKeyDown={(e) => {
                         if (e.key === 'Enter' || e.key === ' ') setDashboardSection('insights');
                       }}
-                      className="min-h-[230px] cursor-pointer rounded-[18px] border-slate-200 shadow-none transition-colors hover:border-violet-300"
+                      className={`min-h-[230px] cursor-pointer rounded-[18px] shadow-none transition-colors hover:border-violet-400 ${
+                        isDarkUi ? 'border-[#2E2E2E] bg-[#1E1E1E] text-neutral-100' : 'border-slate-200'
+                      }`}
                     >
                       <CardHeader className="flex-row items-center justify-between px-5 py-4">
                         <CardTitle className="text-[13px]">BioLink visitors</CardTitle>
-                        <span className="flex items-center gap-1 text-[11px] text-slate-500">
+                        <span className="flex items-center gap-1 text-[11px] text-neutral-400">
                           All time <ChevronRight className="size-3.5" />
                         </span>
                       </CardHeader>
                       <CardContent className="px-5">
                         {totalClicks === 0 ? (
-                          <p className="text-[12px] text-slate-500">No activity during this time</p>
+                          <p className="text-[12px] text-neutral-400">No activity during this time</p>
                         ) : (
                           <div className="mt-5">
                             <p className="text-3xl font-bold">{totalClicks}</p>
-                            <p className="mt-1 text-xs text-slate-500">Total link clicks</p>
+                            <p className="mt-1 text-xs text-neutral-400">Total link clicks</p>
                           </div>
                         )}
                       </CardContent>
@@ -5413,28 +5926,30 @@ export default function BioLinkApp() {
                       onKeyDown={(e) => {
                         if (e.key === 'Enter' || e.key === ' ') setDashboardSection('audience');
                       }}
-                      className="hidden min-h-[230px] cursor-pointer overflow-hidden rounded-[18px] border-slate-200 shadow-none transition-colors hover:border-violet-300 md:block"
+                      className={`hidden min-h-[230px] cursor-pointer overflow-hidden rounded-[18px] shadow-none transition-colors hover:border-violet-400 md:block ${
+                        isDarkUi ? 'border-[#2E2E2E] bg-[#1E1E1E] text-neutral-100' : 'border-slate-200'
+                      }`}
                     >
                       <CardHeader className="flex-row items-start justify-between px-5 py-4">
                         <CardTitle className="text-[13px]">Audience growth</CardTitle>
-                        <span className="text-xs font-semibold text-violet-600">
+                        <span className="text-xs font-semibold text-violet-500">
                           +{audienceGrowthThisWeek} minggu ini
                         </span>
                       </CardHeader>
                       <CardContent className="px-5">
-                        <p className="mb-1 text-[11px] text-slate-500">
+                        <p className="mb-1 text-[11px] text-neutral-400">
                           {audienceList.length} total subscribers
                         </p>
                         {audienceLoading ? (
-                          <p className="py-10 text-center text-xs text-slate-500">
+                          <p className="py-10 text-center text-xs text-neutral-400">
                             Memuat pertumbuhan audience...
                           </p>
                         ) : audienceFeedback.startsWith('Gagal') ? (
-                          <p className="py-10 text-center text-xs text-rose-600">
+                          <p className="py-10 text-center text-xs text-rose-500">
                             {audienceFeedback}
                           </p>
                         ) : audienceList.length === 0 ? (
-                          <p className="py-10 text-center text-xs text-slate-500">
+                          <p className="py-10 text-center text-xs text-neutral-400">
                             Belum ada subscriber. Bagikan halaman bio untuk mulai mengumpulkan audience.
                           </p>
                         ) : (
@@ -5445,9 +5960,9 @@ export default function BioLinkApp() {
                               aria-label="Grafik pertumbuhan subscriber selama tujuh hari terakhir"
                               className="h-[104px] w-full"
                             >
-                              <line x1="8" y1="108" x2="272" y2="108" stroke="#f1f5f9" />
-                              <line x1="8" y1="66" x2="272" y2="66" stroke="#f1f5f9" />
-                              <line x1="8" y1="24" x2="272" y2="24" stroke="#f1f5f9" />
+                              <line x1="8" y1="108" x2="272" y2="108" stroke={isDarkUi ? '#2E2E2E' : '#f1f5f9'} />
+                              <line x1="8" y1="66" x2="272" y2="66" stroke={isDarkUi ? '#2E2E2E' : '#f1f5f9'} />
+                              <line x1="8" y1="24" x2="272" y2="24" stroke={isDarkUi ? '#2E2E2E' : '#f1f5f9'} />
                               <polyline
                                 points={audienceGrowthPoints}
                                 fill="none"
@@ -5468,7 +5983,7 @@ export default function BioLinkApp() {
                                 </circle>
                               ))}
                             </svg>
-                            <div className="flex justify-between text-[10px] text-slate-400">
+                            <div className="flex justify-between text-[10px] text-neutral-400">
                               <span>{audienceGrowthSeries[0].label}</span>
                               <span>{audienceGrowthSeries[6].label}</span>
                             </div>
@@ -5489,13 +6004,19 @@ export default function BioLinkApp() {
   }
 
   return (
-    <div className="min-h-screen bg-[#F3F4F6] text-slate-900 flex flex-col">
+    <div
+      className={`min-h-screen flex flex-col transition-colors ${
+        isDarkUi ? 'bg-[#161616] text-neutral-100' : 'bg-[#F3F4F6] text-slate-900'
+      }`}
+    >
       {toastMessage && (
         <div
           role="status"
           aria-live="polite"
           style={{ borderColor: data.buttonColor }}
-          className="fixed right-4 top-16 z-50 w-[calc(100%-2rem)] max-w-sm rounded-xl border-2 bg-white px-4 py-3 pr-11 text-sm font-medium text-slate-800 shadow-lg"
+          className={`fixed right-4 top-16 z-50 w-[calc(100%-2rem)] max-w-sm rounded-xl border-2 px-4 py-3 pr-11 text-sm font-medium shadow-lg ${
+            isDarkUi ? 'bg-[#1E1E1E] text-neutral-100' : 'bg-white text-slate-800'
+          }`}
         >
           {toastMessage}
           <button
@@ -5506,14 +6027,22 @@ export default function BioLinkApp() {
               toastTimeoutRef.current = null;
               setToastMessage(null);
             }}
-            className="absolute right-2 top-2 grid size-7 place-items-center rounded-full text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-900"
+            className={`absolute right-2 top-2 grid size-7 place-items-center rounded-full transition-colors ${
+              isDarkUi
+                ? 'text-neutral-400 hover:bg-[#2A2A2A] hover:text-neutral-100'
+                : 'text-slate-500 hover:bg-slate-100 hover:text-slate-900'
+            }`}
           >
             <X className="size-4" />
           </button>
         </div>
       )}
       {/* TOP BAR */}
-      <header className="sticky top-0 z-30 bg-[#F3F4F6]/95 backdrop-blur-sm px-4 sm:px-6 py-3 grid grid-cols-[1fr_auto_1fr] items-center gap-3">
+      <header
+        className={`sticky top-0 z-30 backdrop-blur-sm px-4 sm:px-6 py-3 grid grid-cols-[1fr_auto_1fr] items-center gap-3 ${
+          isDarkUi ? 'bg-[#161616]/95' : 'bg-[#F3F4F6]/95'
+        }`}
+      >
         <div className="flex items-center gap-2.5">
           <button
             type="button"
@@ -5522,19 +6051,23 @@ export default function BioLinkApp() {
               setDashboardView('overview');
               void refreshProfiles();
             }}
-            className="grid size-9 place-items-center rounded-full border border-slate-200 bg-white text-slate-600 hover:text-violet-600"
+            className={`grid size-9 place-items-center rounded-full border hover:text-violet-500 ${
+              isDarkUi
+                ? 'border-[#2E2E2E] bg-[#1E1E1E] text-neutral-300'
+                : 'border-slate-200 bg-white text-slate-600'
+            }`}
             title="Kembali ke Dashboard"
           >
             <PanelLeft className="size-4" />
           </button>
           {syncStatus === 'saving' && (
-            <span className="inline-flex items-center gap-1.5 text-[11px] text-slate-400">
+            <span className="inline-flex items-center gap-1.5 text-[11px] text-neutral-400">
               <Loader2 className="size-3 animate-spin" />
               Menyimpan...
             </span>
           )}
           {syncStatus === 'saved' && (
-            <span className="inline-flex items-center gap-1.5 text-[11px] text-emerald-600">
+            <span className="inline-flex items-center gap-1.5 text-[11px] text-emerald-500">
               <Check className="size-3" />
               Tersimpan di cloud
             </span>
@@ -5543,7 +6076,7 @@ export default function BioLinkApp() {
             <span
               role="alert"
               title={syncError || undefined}
-              className="text-[11px] text-rose-600"
+              className="text-[11px] text-rose-500"
             >
               Gagal menyimpan
             </span>
@@ -5555,7 +6088,11 @@ export default function BioLinkApp() {
           <button
             type="button"
             onClick={() => setShowAccountMenu((prev) => !prev)}
-            className="flex items-center gap-2.5 bg-white border border-slate-200 hover:border-slate-300 px-3.5 py-1.5 rounded-full text-xs sm:text-sm font-semibold text-slate-800 shadow-2xs transition-colors cursor-pointer"
+            className={`flex items-center gap-2.5 border px-3.5 py-1.5 rounded-full text-xs sm:text-sm font-semibold shadow-2xs transition-colors cursor-pointer ${
+              isDarkUi
+                ? 'bg-[#1E1E1E] border-[#2E2E2E] hover:border-[#3D3D3D] text-neutral-100'
+                : 'bg-white border-slate-200 hover:border-slate-300 text-slate-800'
+            }`}
           >
             <img
               src={accountAvatar}
@@ -5565,19 +6102,21 @@ export default function BioLinkApp() {
             <span className="max-w-[160px] sm:max-w-[240px] truncate">
               {accountUsername} / {data.name}
             </span>
-            <ChevronDown className="w-3.5 h-3.5 text-slate-400" />
+            <ChevronDown className="w-3.5 h-3.5 text-neutral-400" />
           </button>
 
           {showAccountMenu && (
             <div
               onMouseLeave={() => setShowAccountMenu(false)}
-              className="absolute left-1/2 -translate-x-1/2 mt-2 w-60 bg-white border border-slate-200 rounded-2xl shadow-lg p-2 z-40 space-y-1"
+              className={`absolute left-1/2 -translate-x-1/2 mt-2 w-60 border rounded-2xl shadow-lg p-2 z-40 space-y-1 ${
+                isDarkUi ? 'bg-[#1E1E1E] border-[#2E2E2E]' : 'bg-white border-slate-200'
+              }`}
             >
-              <div className="px-3 py-2 border-b border-slate-100">
-                <p className="text-xs font-bold text-slate-900 truncate">
+              <div className={`px-3 py-2 border-b ${isDarkUi ? 'border-[#2E2E2E]' : 'border-slate-100'}`}>
+                <p className={`text-xs font-bold truncate ${isDarkUi ? 'text-neutral-100' : 'text-slate-900'}`}>
                   {accountUsername}
                 </p>
-                <p className="text-[11px] text-slate-400 truncate">
+                <p className="text-[11px] text-neutral-400 truncate">
                   {data.accountEmail || `${APP_URL.replace(/^https?:\/\//, '')}/${accountUsername}/${data.name}`}
                 </p>
               </div>
@@ -5585,7 +6124,11 @@ export default function BioLinkApp() {
                 type="button"
                 onClick={openCreateProfileQuickSetup}
                 disabled={isCreatingProfile}
-                className="w-full text-left px-3 py-2 rounded-xl text-xs font-medium text-slate-700 hover:bg-sky-50 hover:text-sky-600 flex items-center gap-2 cursor-pointer"
+                className={`w-full text-left px-3 py-2 rounded-xl text-xs font-medium flex items-center gap-2 cursor-pointer ${
+                  isDarkUi
+                    ? 'text-neutral-200 hover:bg-[#262626] hover:text-sky-400'
+                    : 'text-slate-700 hover:bg-sky-50 hover:text-sky-600'
+                }`}
               >
                 {isCreatingProfile ? (
                   <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -5600,7 +6143,7 @@ export default function BioLinkApp() {
                   setShowAccountMenu(false);
                   handleLogout();
                 }}
-                className="w-full text-left px-3 py-2 rounded-xl text-xs font-medium text-rose-600 hover:bg-rose-50 flex items-center gap-2 cursor-pointer"
+                className="w-full text-left px-3 py-2 rounded-xl text-xs font-medium text-rose-500 hover:bg-rose-500/10 flex items-center gap-2 cursor-pointer"
               >
                 <LogOut className="w-3.5 h-3.5" />
                 Keluar Akun
@@ -5609,12 +6152,34 @@ export default function BioLinkApp() {
           )}
         </div>
 
-        {/* Right Share / Copy Link Button */}
+        {/* Right Share / Copy Link Button + Quick Theme Toggle */}
         <div className="justify-self-end flex items-center gap-2">
           <button
             type="button"
+            onClick={() => {
+              const nextTheme: AppUiTheme = isDarkUi ? 'light' : 'dark';
+              setUiTheme(nextTheme);
+              showToast(`Tema editor: ${nextTheme === 'dark' ? 'Gelap (#161616)' : 'Terang (Light)'}`);
+            }}
+            className={`grid size-9 place-items-center rounded-full border transition-colors cursor-pointer ${
+              isDarkUi
+                ? 'bg-[#1E1E1E] border-[#2E2E2E] text-amber-400 hover:border-[#3D3D3D]'
+                : 'bg-white border-slate-200 text-slate-600 hover:border-slate-300'
+            }`}
+            title={isDarkUi ? 'Ganti ke Tema Terang' : 'Ganti ke Tema Gelap'}
+            aria-label={isDarkUi ? 'Ganti ke Tema Terang' : 'Ganti ke Tema Gelap'}
+          >
+            {isDarkUi ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
+          </button>
+
+          <button
+            type="button"
             onClick={handleCopyShareUrl}
-            className="flex items-center gap-2 bg-white border border-slate-200 hover:border-sky-300 hover:bg-sky-50 text-slate-800 px-4 py-2 rounded-full text-xs font-semibold transition-colors cursor-pointer"
+            className={`flex items-center gap-2 border px-4 py-2 rounded-full text-xs font-semibold transition-colors cursor-pointer ${
+              isDarkUi
+                ? 'bg-[#1E1E1E] border-[#2E2E2E] hover:border-sky-500 text-neutral-100'
+                : 'bg-white border-slate-200 hover:border-sky-300 hover:bg-sky-50 text-slate-800'
+            }`}
           >
             {copied ? (
               <Check className="w-3.5 h-3.5 text-sky-500" />
@@ -5628,11 +6193,15 @@ export default function BioLinkApp() {
 
       {/* MOBILE EDITOR / PREVIEW SWITCHER */}
       <div className="lg:hidden px-4 pb-3">
-        <div className="bg-white border border-slate-200 rounded-full p-1 grid grid-cols-2">
+        <div
+          className={`border rounded-full p-1 grid grid-cols-2 ${
+            isDarkUi ? 'bg-[#1E1E1E] border-[#2E2E2E]' : 'bg-white border-slate-200'
+          }`}
+        >
           <button
             type="button"
             onClick={() => setMobileDashMode('editor')}
-            className={`py-2 rounded-full text-xs font-semibold transition-colors ${mobileDashMode === 'editor' ? 'bg-sky-500 text-white' : 'text-slate-600'
+            className={`py-2 rounded-full text-xs font-semibold transition-colors ${mobileDashMode === 'editor' ? 'bg-sky-500 text-white' : isDarkUi ? 'text-neutral-300' : 'text-slate-600'
               }`}
           >
             Editor
@@ -5640,7 +6209,7 @@ export default function BioLinkApp() {
           <button
             type="button"
             onClick={() => setMobileDashMode('preview')}
-            className={`py-2 rounded-full text-xs font-semibold transition-colors ${mobileDashMode === 'preview' ? 'bg-sky-500 text-white' : 'text-slate-600'
+            className={`py-2 rounded-full text-xs font-semibold transition-colors ${mobileDashMode === 'preview' ? 'bg-sky-500 text-white' : isDarkUi ? 'text-neutral-300' : 'text-slate-600'
               }`}
           >
             Preview
@@ -5671,16 +6240,22 @@ export default function BioLinkApp() {
                 className="group flex flex-col items-center gap-1.5 cursor-pointer"
               >
                 <div
-                  className={`w-11 h-11 rounded-full flex items-center justify-center transition-all ${active
-                    ? 'bg-sky-500 text-white ring-4 ring-sky-100'
-                    : 'bg-white text-slate-600 border border-slate-200 hover:border-sky-300 hover:text-sky-600'
-                    }`}
+                  className={`w-11 h-11 rounded-full flex items-center justify-center transition-all ${
+                    active
+                      ? isDarkUi
+                        ? 'bg-sky-500 text-white ring-4 ring-sky-500/20'
+                        : 'bg-sky-500 text-white ring-4 ring-sky-100'
+                      : isDarkUi
+                        ? 'bg-[#1E1E1E] border border-[#2E2E2E] text-neutral-400 group-hover:border-sky-500/50 group-hover:text-sky-400'
+                        : 'bg-white border border-slate-200 text-slate-600 group-hover:border-sky-300 group-hover:text-sky-600'
+                  }`}
                 >
                   <Icon className="w-4 h-4" />
                 </div>
                 <span
-                  className={`text-[11px] font-semibold ${active ? 'text-sky-600' : 'text-slate-500'
-                    }`}
+                  className={`text-[11px] font-semibold ${
+                    active ? 'text-sky-500' : isDarkUi ? 'text-neutral-400' : 'text-slate-600'
+                  }`}
                 >
                   {nav.label}
                 </span>
@@ -5689,338 +6264,271 @@ export default function BioLinkApp() {
           })}
         </aside>
 
-        {/* CENTER-LEFT WHITE ROUNDED EDITOR CARD */}
+        {/* CENTER WHITE ROUNDED EDITOR PANEL */}
         <section
-          className={`flex-1 max-w-2xl w-full mx-auto lg:mx-0 bg-white border border-slate-200/90 rounded-[32px] p-5 sm:p-8 shadow-2xs ${mobileDashMode === 'preview' ? 'hidden lg:block' : 'block'
+          className={`flex-1 max-w-[540px] w-full mx-auto lg:mx-0 border rounded-[32px] p-5 sm:p-7 shadow-[0_2px_16px_rgba(15,23,42,0.03)] overflow-y-auto ${
+            isDarkUi
+              ? 'bg-[#1E1E1E] border-[#2E2E2E] text-neutral-100'
+              : 'bg-white border-slate-200/80 text-slate-900'
+          } ${mobileDashMode === 'preview' ? 'hidden lg:block' : 'block'
             }`}
         >
-          {/* TAB A: CONTENT */}
+          {/* PANEL 1: CONTENT */}
           {dashboardTab === 'content' && (
             <div className="space-y-6">
-              <div className="flex items-center justify-between">
-                <h2 className="text-xl font-bold tracking-tight text-slate-900">Content</h2>
-                <button
-                  type="button"
-                  onClick={() => setShowShareModal(true)}
-                  className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-600 hover:text-sky-600 bg-slate-50 border border-slate-200 px-3 py-1.5 rounded-full transition-colors cursor-pointer"
-                >
-                  <QrCode className="w-3.5 h-3.5 text-sky-500" />
-                  QR Code
-                </button>
+              <div>
+                <h2 className="text-lg font-bold">Content</h2>
+                <p className="text-xs text-neutral-400 mt-0.5">
+                  Kelola link yang tampil di halaman bio Anda
+                </p>
               </div>
 
-              <div className="flex items-center gap-4">
-                <img
-                  src={data.avatarUrl}
-                  alt={data.displayName}
-                  className="w-16 h-16 rounded-full object-cover border border-slate-200 bg-sky-50 shrink-0"
-                />
-                <div className="min-w-0">
-                  <h3 className="font-bold text-base text-slate-900 truncate">
-                    {data.displayName || data.name}
-                  </h3>
-                  <div className="flex items-center gap-2 mt-2 flex-wrap">
-                    {[
-                      { icon: Instagram, label: 'Instagram' },
-                      { icon: Music2, label: 'TikTok' },
-                      { icon: MessageCircle, label: 'WhatsApp' },
-                      { icon: Mail, label: 'Email' },
-                    ].map((s, idx) => {
-                      const Icon = s.icon;
-                      return (
-                        <button
-                          key={idx}
-                          type="button"
-                          onClick={() => setDashboardTab('header')}
-                          title={`Atur ${s.label}`}
-                          className="w-8 h-8 rounded-full bg-slate-50 border border-slate-200 hover:border-sky-400 hover:text-sky-600 text-slate-500 flex items-center justify-center transition-colors cursor-pointer"
-                        >
-                          <Icon className="w-3.5 h-3.5" />
-                        </button>
-                      );
-                    })}
-                    <button
-                      type="button"
-                      onClick={() => setDashboardTab('header')}
-                      className="w-8 h-8 rounded-full bg-sky-50 text-sky-600 border border-sky-200 hover:bg-sky-100 flex items-center justify-center transition-colors cursor-pointer"
-                      title="Edit Sosial Media"
-                    >
-                      <Plus className="w-3.5 h-3.5" />
-                    </button>
-                  </div>
-                </div>
-              </div>
-
-              <div className="border-b border-slate-200 flex items-center justify-between gap-4">
-                <span className="pb-2.5 border-b-2 border-sky-500 text-sm font-semibold text-slate-900">
-                  Links ({actualLinks.length}) · Groups ({linkGroups.length})
-                </span>
-                {data.links.length > 1 && (
-                  <span className="pb-2 text-[11px] text-slate-400">
-                    Geser ikon titik untuk mengubah urutan
-                  </span>
-                )}
-              </div>
-
-              <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-                <button
-                  type="button"
-                  onClick={() => setStep('step-links')}
-                  className="whitespace-nowrap rounded-full bg-slate-100 px-2.5 py-2 text-[11px] font-semibold text-slate-800 transition-colors hover:bg-slate-200 cursor-pointer flex items-center justify-center gap-1.5"
-                >
-                  <LayoutGrid className="size-3.5 shrink-0 text-slate-600" />
-                  Quick Setup
-                </button>
+              <div className="flex gap-2.5">
                 <button
                   type="button"
                   onClick={openCreateModal}
-                  className="whitespace-nowrap rounded-full bg-sky-500 px-2.5 py-2 text-[11px] font-semibold text-white transition-colors hover:bg-sky-600 cursor-pointer flex items-center justify-center gap-1.5"
+                  className="flex-1 bg-sky-500 hover:bg-sky-600 text-white font-semibold text-sm py-3.5 rounded-full flex items-center justify-center gap-2 transition-colors cursor-pointer"
                 >
-                  <Plus className="size-3.5 shrink-0" />
-                  Add Link
+                  <Plus className="w-4 h-4" />
+                  <span>Add link</span>
                 </button>
                 <button
                   type="button"
                   onClick={openCreateGroupModal}
-                  className="whitespace-nowrap rounded-full bg-violet-600 px-2.5 py-2 text-[11px] font-semibold text-white transition-colors hover:bg-violet-700 cursor-pointer flex items-center justify-center gap-1.5"
+                  className={`border font-semibold text-sm px-5 py-3.5 rounded-full flex items-center justify-center gap-2 transition-colors cursor-pointer ${
+                    isDarkUi
+                      ? 'bg-[#262626] hover:bg-[#303030] border-[#333333] text-neutral-200'
+                      : 'bg-slate-50 hover:bg-slate-100 border-slate-200 text-slate-700'
+                  }`}
                 >
-                  <FolderGit2 className="size-3.5 shrink-0" />
-                  Add Group
-                </button>
-                <button
-                  type="button"
-                  onClick={() => void handleManualProfileSave()}
-                  className="whitespace-nowrap rounded-full bg-emerald-600 px-2.5 py-2 text-[11px] font-semibold text-white transition-colors hover:bg-emerald-700 cursor-pointer flex items-center justify-center gap-1.5"
-                >
-                  <Check className="size-3.5 shrink-0" />
-                  Save &amp; Publish
+                  <FolderGit2 className="w-4 h-4 text-violet-500" />
+                  <span>Add group</span>
                 </button>
               </div>
 
               <div className="space-y-3">
-                {data.links.map((link, index) => (
+                {data.links.length === 0 ? (
                   <div
-                    key={link.id}
-                    draggable
-                    onDragStart={(e) => {
-                      setDraggedLinkIndex(index);
-                      e.dataTransfer.effectAllowed = 'move';
-                      e.dataTransfer.setData('text/plain', String(index));
-                    }}
-                    onDragOver={(e) => {
-                      e.preventDefault();
-                      e.dataTransfer.dropEffect = 'move';
-                      if (dragOverLinkIndex !== index) {
-                        setDragOverLinkIndex(index);
-                      }
-                    }}
-                    onDragLeave={() => {
-                      if (dragOverLinkIndex === index) {
-                        setDragOverLinkIndex(null);
-                      }
-                    }}
-                    onDrop={(e) => {
-                      e.preventDefault();
-                      const fromIndex =
-                        draggedLinkIndex !== null
-                          ? draggedLinkIndex
-                          : Number(e.dataTransfer.getData('text/plain'));
-                      handleReorderLinks(fromIndex, index);
-                      setDraggedLinkIndex(null);
-                      setDragOverLinkIndex(null);
-                    }}
-                    onDragEnd={() => {
-                      setDraggedLinkIndex(null);
-                      setDragOverLinkIndex(null);
-                    }}
-                    className={`bg-white border rounded-2xl p-4 flex items-center justify-between gap-3 transition-all ${draggedLinkIndex === index
-                      ? 'opacity-45 scale-[0.98] border-sky-400'
-                      : dragOverLinkIndex === index
-                        ? 'border-sky-500 ring-2 ring-sky-100 bg-sky-50/30'
-                        : link.active
-                          ? 'opacity-100 border-slate-200'
-                          : 'opacity-55 bg-slate-50 border-slate-200'
-                      }`}
+                    className={`border border-dashed rounded-2xl p-8 text-center ${
+                      isDarkUi ? 'border-[#333333]' : 'border-slate-200'
+                    }`}
                   >
-                    <div className="flex items-center gap-2.5 sm:gap-3.5 min-w-0">
-                      <span
-                        title="Tahan & geser untuk mengurutkan"
-                        className="p-1 text-slate-400 hover:text-slate-600 cursor-grab active:cursor-grabbing shrink-0"
-                      >
-                        <GripVertical className="w-4 h-4" />
-                      </span>
-                      {link.type === 'group' ? (
-                        <div className="flex size-10 shrink-0 items-center justify-center rounded-xl border border-violet-100 bg-violet-50 text-violet-600">
-                          {renderLinkIcon(link) || <FolderGit2 className="size-4" />}
+                    <p className="text-sm font-medium text-neutral-400">Belum ada link</p>
+                    <p className="text-xs text-neutral-500 mt-1">
+                      Klik tombol &ldquo;Add link&rdquo; atau &ldquo;Add group&rdquo; di atas untuk memulai.
+                    </p>
+                  </div>
+                ) : (
+                  data.links.map((link, index) => {
+                    const isGroup = link.type === 'group';
+                    const groupCount = isGroup
+                      ? actualLinks.filter((item) => item.groupId === link.id).length
+                      : 0;
+                    const parentGroup = !isGroup && link.groupId
+                      ? linkGroups.find((group) => group.id === link.groupId)
+                      : undefined;
+
+                    return (
+                    <div
+                      key={link.id}
+                      draggable
+                      onDragStart={(e) => {
+                        setDraggedLinkIndex(index);
+                        e.dataTransfer.effectAllowed = 'move';
+                      }}
+                      onDragOver={(e) => {
+                        e.preventDefault();
+                        e.dataTransfer.dropEffect = 'move';
+                        if (dragOverLinkIndex !== index) {
+                          setDragOverLinkIndex(index);
+                        }
+                      }}
+                      onDrop={(e) => {
+                        e.preventDefault();
+                        if (draggedLinkIndex !== null) {
+                          handleReorderLinks(draggedLinkIndex, index);
+                        }
+                        setDraggedLinkIndex(null);
+                        setDragOverLinkIndex(null);
+                      }}
+                      onDragEnd={() => {
+                        setDraggedLinkIndex(null);
+                        setDragOverLinkIndex(null);
+                      }}
+                      className={`border rounded-2xl p-4 transition-all ${
+                        isDarkUi ? 'bg-[#161616]' : 'bg-white'
+                      } ${
+                        draggedLinkIndex === index
+                          ? 'opacity-50 border-sky-400 scale-[0.99]'
+                          : dragOverLinkIndex === index
+                            ? 'border-sky-500 ring-2 ring-sky-500/20'
+                            : isDarkUi
+                              ? 'border-[#2E2E2E] hover:border-[#3D3D3D]'
+                              : 'border-slate-200 hover:border-slate-300'
+                      }`}
+                    >
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="flex items-start gap-2.5 min-w-0 flex-1">
+                          <div
+                            className={`mt-1 text-neutral-400 cursor-grab active:cursor-grabbing shrink-0 ${
+                              isDarkUi ? 'hover:text-neutral-200' : 'hover:text-slate-600'
+                            }`}
+                            title="Seret untuk mengubah urutan"
+                          >
+                            <GripVertical className="w-4 h-4" />
+                          </div>
+
+                          <div className="min-w-0 flex-1">
+                            <div className="flex items-center gap-2">
+                              {isGroup && (
+                                <span className="inline-flex items-center gap-1 rounded-full bg-violet-500/15 px-2 py-0.5 text-[10px] font-semibold text-violet-400">
+                                  <FolderGit2 className="size-3" /> Group
+                                </span>
+                              )}
+                              <h3 className="text-sm font-semibold truncate">
+                                {link.title}
+                              </h3>
+                              <button
+                                type="button"
+                                onClick={() => openEditModal(link)}
+                                className="text-neutral-400 hover:text-sky-500 cursor-pointer shrink-0"
+                                title={isGroup ? 'Edit Group' : 'Edit Link'}
+                              >
+                                <Edit3 className="w-3.5 h-3.5" />
+                              </button>
+                            </div>
+
+                            {isGroup ? (
+                              <p className="text-xs text-neutral-400 truncate mt-1">
+                                {groupCount} tautan tergabung di kelompok ini
+                              </p>
+                            ) : (
+                              <>
+                                <a
+                                  href={link.url}
+                                  target="_blank"
+                                  rel="noreferrer"
+                                  className="text-xs text-neutral-400 hover:text-sky-500 truncate inline-flex items-center gap-1 mt-1 max-w-full"
+                                >
+                                  <span className="truncate">{link.url}</span>
+                                  <ExternalLink className="w-3 h-3 shrink-0" />
+                                </a>
+
+                                <div className="mt-2.5 flex flex-wrap items-center gap-3 text-[11px] text-neutral-400">
+                                  <span>{link.clicks} klik</span>
+                                  {parentGroup && (
+                                    <span className="rounded-full bg-violet-500/15 px-2 py-0.5 font-medium text-violet-400">
+                                      Group: {parentGroup.title}
+                                    </span>
+                                  )}
+                                  {!link.active && (
+                                    <span className="text-amber-500 font-medium">Tersembunyi</span>
+                                  )}
+                                </div>
+                              </>
+                            )}
+                          </div>
                         </div>
-                      ) : renderLinkIcon(link) ? (
-                        <div className="w-10 h-10 rounded-xl bg-sky-50 border border-sky-100 text-sky-600 flex items-center justify-center shrink-0">
-                          {renderLinkIcon(link, 'w-4 h-4')}
+
+                        {/* Toggle Switch & Delete */}
+                        <div className="flex items-center gap-3 shrink-0">
+                          <button
+                            type="button"
+                            role="switch"
+                            aria-checked={link.active}
+                            onClick={() => {
+                              updateDataWithHistory((prev) => ({
+                                ...prev,
+                                links: prev.links.map((l) =>
+                                  l.id === link.id ? { ...l, active: !l.active } : l
+                                ),
+                              }));
+                            }}
+                            className={`w-10 h-6 rounded-full transition-colors p-0.5 cursor-pointer ${link.active ? 'bg-sky-500' : isDarkUi ? 'bg-[#333333]' : 'bg-slate-200'
+                              }`}
+                          >
+                            <div
+                              className={`w-5 h-5 rounded-full bg-white shadow-2xs transition-transform ${link.active ? 'translate-x-4' : 'translate-x-0'
+                                }`}
+                            />
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteLinkItem(link)}
+                            className="p-1.5 text-neutral-400 hover:text-rose-500 rounded-lg cursor-pointer"
+                            title={isGroup ? 'Hapus Group' : 'Hapus Link'}
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
                         </div>
-                      ) : getLinkIconUrl(link) ? (
-                        <img
-                          src={getLinkIconUrl(link)!}
-                          alt=""
-                          className="w-10 h-10 rounded-xl object-cover border border-slate-200 bg-white shrink-0"
-                          referrerPolicy="no-referrer"
-                        />
-                      ) : (
-                        <div className="w-10 h-10 rounded-xl bg-sky-50 border border-sky-100 text-sky-600 flex items-center justify-center shrink-0">
-                          <Link2 className="w-4 h-4" />
-                        </div>
-                      )}
-                      <div className="min-w-0">
-                        <p className="text-sm font-semibold text-slate-900 truncate">
-                          {link.title}
-                        </p>
-                        <p className="text-xs text-slate-400 truncate mt-0.5">
-                          {link.type === 'group'
-                            ? `${data.links.filter((child) => child.groupId === link.id).length} tautan`
-                            : `${link.clicks} clicks • ${link.groupId
-                              ? `Kelompok: ${data.links.find((item) => item.id === link.groupId)?.title || '—'}`
-                              : (link.url || '').replace(/^https?:\/\//, '')}`}
-                        </p>
                       </div>
                     </div>
-
-                    <div className="flex items-center gap-2 shrink-0">
-                      <button
-                        type="button"
-                        onClick={() =>
-                          updateDataWithHistory((prev) => ({
-                            ...prev,
-                            links: prev.links.map((l) =>
-                              l.id === link.id ? { ...l, active: !l.active } : l
-                            ),
-                          }))
-                        }
-                        aria-label={`Aktifkan/Nonaktifkan ${link.type === 'group' ? 'kelompok' : 'tautan'}`}
-                        className={`w-10 h-5 rounded-full p-0.5 transition-colors cursor-pointer ${link.active ? 'bg-sky-500' : 'bg-slate-200'
-                          }`}
-                      >
-                        <div
-                          className={`w-4 h-4 rounded-full bg-white transition-transform ${link.active ? 'translate-x-5' : 'translate-x-0'
-                            }`}
-                        />
-                      </button>
-
-                      {link.type !== 'group' && (
-                        <button
-                          type="button"
-                          onClick={() => setActiveShareLink(link)}
-                          className="p-2 rounded-full text-slate-500 hover:bg-sky-50 hover:text-sky-600 transition-colors cursor-pointer"
-                          title="Share link"
-                          aria-label={`Bagikan ${link.title}`}
-                        >
-                          <MoreVertical className="w-4 h-4" />
-                        </button>
-                      )}
-
-                      <button
-                        type="button"
-                        onClick={() => openEditModal(link)}
-                        className="p-2 rounded-full text-slate-500 hover:bg-sky-50 hover:text-sky-600 transition-colors cursor-pointer"
-                        title="Edit"
-                      >
-                        <Edit3 className="w-4 h-4" />
-                      </button>
-
-                      <button
-                        type="button"
-                        onClick={() => handleDeleteLinkItem(link)}
-                        className="p-2 rounded-full text-slate-500 hover:bg-rose-50 hover:text-rose-600 transition-colors cursor-pointer"
-                        title={link.type === 'group' ? 'Hapus kelompok' : 'Hapus tautan'}
-                      >
-                        <Trash2 className="w-4 h-4" />
-                      </button>
-                    </div>
-                  </div>
-                ))}
-
-                {data.links.length === 0 && (
-                  <div className="border border-dashed border-slate-300 rounded-2xl p-8 text-center text-xs text-slate-500">
-                    Belum ada link. Klik tombol <strong>+ Add Link</strong> di atas untuk menambahkan.
-                  </div>
+                  );
+                  })
                 )}
-              </div>
-
-              <div className="border border-slate-200 rounded-2xl p-4 flex items-center justify-between">
-                <div>
-                  <span className="text-xs font-semibold text-slate-800 block">
-                    BioLink footer badge
-                  </span>
-                  <span className="text-sm font-bold text-slate-900 mt-0.5 inline-flex items-center gap-1">
-                    biolink <span className="text-sky-500">*</span>
-                  </span>
-                </div>
-                <button
-                  type="button"
-                  onClick={() =>
-                    updateDataWithHistory((prev) => ({
-                      ...prev,
-                      showFooterBadge: !prev.showFooterBadge,
-                    }))
-                  }
-                  className={`w-11 h-6 rounded-full p-0.5 transition-colors cursor-pointer ${data.showFooterBadge ? 'bg-sky-500' : 'bg-slate-200'
-                    }`}
-                >
-                  <div
-                    className={`w-5 h-5 rounded-full bg-white transition-transform ${data.showFooterBadge ? 'translate-x-5' : 'translate-x-0'
-                      }`}
-                  />
-                </button>
               </div>
             </div>
           )}
 
-          {/* TAB B: HEADER */}
+          {/* PANEL 2: HEADER */}
           {dashboardTab === 'header' && (
             <div className="space-y-6">
-              <div className="flex items-center justify-between">
-                <h2 className="text-xl font-bold tracking-tight text-slate-900">Header</h2>
-                <div className="flex items-center gap-2">
+              <div>
+                <h2 className="text-lg font-bold">Header</h2>
+                <p className="text-xs text-neutral-400 mt-0.5">
+                  Atur foto profil, nama tampilan, bio, dan tata letak atas
+                </p>
+              </div>
+
+              {/* Profile Image Upload */}
+              <div
+                className={`flex items-center gap-4 p-4 rounded-2xl border ${
+                  isDarkUi ? 'bg-[#161616] border-[#2E2E2E]' : 'bg-slate-50 border-slate-200'
+                }`}
+              >
+                <img
+                  src={data.avatarUrl}
+                  alt={data.displayName}
+                  className="w-16 h-16 rounded-full object-cover border-2 border-white shadow-2xs bg-sky-100"
+                />
+                <div className="space-y-2">
                   <button
                     type="button"
-                    onClick={handleUndo}
-                    disabled={history.length === 0}
-                    className="p-2 rounded-full text-slate-600 hover:bg-slate-100 disabled:opacity-30 cursor-pointer"
-                    title="Undo"
+                    onClick={() => fileInputRef.current?.click()}
+                    className={`px-4 py-2 rounded-full border text-xs font-semibold flex items-center gap-1.5 cursor-pointer ${
+                      isDarkUi
+                        ? 'bg-[#262626] border-[#333333] hover:border-sky-500 text-neutral-200'
+                        : 'bg-white border-slate-200 hover:border-sky-300 text-slate-800'
+                    }`}
                   >
-                    <Undo2 className="w-4 h-4" />
+                    <Upload className="w-3.5 h-3.5 text-sky-500" />
+                    <span>Pilih Foto Baru</span>
                   </button>
-                  <button
-                    type="button"
-                    onClick={handleRedo}
-                    disabled={redoStack.length === 0}
-                    className="p-2 rounded-full text-slate-600 hover:bg-slate-100 disabled:opacity-30 cursor-pointer"
-                    title="Redo"
-                  >
-                    <Redo2 className="w-4 h-4" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => void handleManualProfileSave()}
-                    className="px-4 py-2 rounded-full bg-sky-500 hover:bg-sky-600 text-white text-xs font-semibold transition-colors cursor-pointer"
-                  >
-                    Save
-                  </button>
+                  <p className="text-[11px] text-neutral-400">JPG, PNG, atau WEBP maksimal 2MB</p>
+                  <input
+                    ref={fileInputRef}
+                    type="file"
+                    accept="image/*"
+                    onChange={handleAvatarUpload}
+                    className="hidden"
+                  />
                 </div>
               </div>
 
-              {/* INPUT NAME UNTUK ROUTING /<username>/<name> */}
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 items-start">
-                <div className="pt-2.5">
-                  <label className="text-xs font-semibold text-slate-700 block">
-                    Name (URL Slug)
+              {/* Display Name & Bio */}
+              <div className="space-y-4">
+                <div>
+                  <label className="block text-xs font-semibold mb-1.5">
+                    Name BioLink (URL Halaman)
                   </label>
-                  <span className="text-[11px] text-slate-400">
-                    Routing halaman ini
-                  </span>
-                </div>
-                <div className="sm:col-span-2">
-                  <div className="flex items-center bg-slate-50 border border-slate-200 rounded-2xl px-3.5 focus-within:bg-white focus-within:border-sky-500">
-                    <span className="text-xs text-slate-400 select-none truncate max-w-[170px]">
-                      /{accountUsername}/
+                  <div
+                    className={`flex rounded-xl border ${
+                      isDarkUi ? 'bg-[#161616] border-[#333333]' : 'bg-slate-50 border-slate-200'
+                    }`}
+                  >
+                    <span className="px-3.5 py-2.5 text-xs text-neutral-400 truncate max-w-[190px]">
+                      {APP_URL.replace(/^https?:\/\//, '')}/{accountUsername}/
                     </span>
                     <input
                       type="text"
@@ -6029,24 +6537,66 @@ export default function BioLinkApp() {
                       onChange={(e) =>
                         updateDataWithHistory((prev) => ({
                           ...prev,
-                          name: e.target.value.toLowerCase().replace(/[^a-z0-9._-]/g, ''),
+                          name: e.target.value
+                            .toLowerCase()
+                            .replace(/[^a-z0-9._-]/g, ''),
                         }))
                       }
-                      placeholder="perdafos"
-                      className="min-w-0 flex-1 bg-transparent py-3 pl-0.5 text-sm font-medium text-slate-900 focus:outline-none"
+                      className="min-w-0 flex-1 bg-transparent pr-3.5 py-2.5 text-sm focus:outline-none"
                     />
                   </div>
                 </div>
+
+                <div>
+                  <label className="block text-xs font-semibold mb-1.5">
+                    Profile Title
+                  </label>
+                  <input
+                    type="text"
+                    maxLength={30}
+                    value={data.displayName}
+                    onChange={(e) =>
+                      updateDataWithHistory((prev) => ({ ...prev, displayName: e.target.value }))
+                    }
+                    className={`w-full border rounded-xl px-3.5 py-2.5 text-sm focus:outline-none focus:border-sky-500 ${
+                      isDarkUi
+                        ? 'bg-[#161616] border-[#333333] text-neutral-100'
+                        : 'bg-slate-50 border-slate-200 text-slate-900 focus:bg-white'
+                    }`}
+                  />
+                </div>
+
+                <div>
+                  <div className="flex justify-between mb-1.5">
+                    <label className="text-xs font-semibold">Bio</label>
+                    <span className="text-[11px] text-neutral-400">{data.bio.length}/160</span>
+                  </div>
+                  <textarea
+                    rows={3}
+                    maxLength={160}
+                    value={data.bio}
+                    onChange={(e) =>
+                      updateDataWithHistory((prev) => ({ ...prev, bio: e.target.value }))
+                    }
+                    placeholder="Tulis deskripsi singkat tentang Anda..."
+                    className={`w-full border rounded-xl px-3.5 py-2.5 text-sm focus:outline-none focus:border-sky-500 resize-none ${
+                      isDarkUi
+                        ? 'bg-[#161616] border-[#333333] text-neutral-100'
+                        : 'bg-slate-50 border-slate-200 text-slate-900 focus:bg-white'
+                    }`}
+                  />
+                </div>
               </div>
 
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-2.5">Layout</label>
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+              {/* Header Layout */}
+              <div className="space-y-3">
+                <label className="block text-xs font-semibold">Header Layout</label>
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
                   {(
                     [
                       { id: 'classic', label: 'Classic' },
-                      { id: 'hero', label: 'Hero' },
                       { id: 'banner', label: 'Banner' },
+                      { id: 'hero', label: 'Hero' },
                       { id: 'shape', label: 'Shape' },
                     ] as { id: HeaderLayoutType; label: string }[]
                   ).map((layout) => {
@@ -6058,64 +6608,109 @@ export default function BioLinkApp() {
                         onClick={() =>
                           updateDataWithHistory((prev) => ({ ...prev, headerLayout: layout.id }))
                         }
-                        className={`p-3.5 rounded-2xl border text-center transition-all cursor-pointer ${selected
-                          ? 'border-sky-500 ring-1 ring-sky-500 bg-sky-50/40'
-                          : 'border-slate-200 bg-white hover:border-slate-300'
-                          }`}
+                        className={`p-3 rounded-2xl border text-center transition-all cursor-pointer ${
+                          selected
+                            ? isDarkUi
+                              ? 'border-sky-500 bg-sky-500/15 text-sky-300'
+                              : 'border-sky-500 bg-sky-50/70 text-sky-700'
+                            : isDarkUi
+                              ? 'border-[#2E2E2E] bg-[#161616] text-neutral-300 hover:border-[#3D3D3D]'
+                              : 'border-slate-200 bg-white text-slate-600 hover:border-slate-300'
+                        }`}
                       >
-                        <div className="w-full h-14 rounded-xl bg-slate-100 mb-2.5 overflow-hidden flex items-center justify-center relative">
-                          {layout.id === 'banner' && (
-                            <div
-                              style={{ backgroundColor: data.bannerColor }}
-                              className="w-full h-5 absolute top-0"
-                            />
-                          )}
-                          {layout.id === 'hero' ? (
-                            <img
-                              src={data.avatarUrl}
-                              alt="Hero preview"
-                              className="w-full h-full object-cover"
-                            />
+                        <div className={`w-full h-10 rounded-lg mb-2 flex items-center justify-center overflow-hidden ${isDarkUi ? 'bg-[#262626]' : 'bg-slate-100'}`}>
+                          {layout.id === 'banner' ? (
+                            <div className="w-full h-full flex flex-col">
+                              <div className="h-4 bg-sky-400" />
+                              <div className="w-4 h-4 rounded-full bg-slate-700 mx-auto -mt-2 border border-white" />
+                            </div>
+                          ) : layout.id === 'hero' ? (
+                            <div className="w-full h-full bg-slate-400" />
                           ) : layout.id === 'shape' ? (
-                            <img
-                              src={data.avatarUrl}
-                              alt="Shape preview"
-                              className="w-9 h-9 object-cover relative z-10"
-                              style={getProfileShapeStyle(data.profileShape)}
-                            />
+                            <div className="w-7 h-7 rounded-[38%_62%_38%_62%/62%_38%_62%_38%] bg-sky-400" />
                           ) : (
-                            <img
-                              src={data.avatarUrl}
-                              alt="Avatar preview"
-                              className="w-8 h-8 rounded-full object-cover border-2 border-white relative z-10 mt-1"
-                            />
+                            <div className="w-6 h-6 rounded-full bg-sky-400" />
                           )}
                         </div>
-                        <span className="text-xs font-semibold text-slate-800">{layout.label}</span>
+                        <span className="text-xs font-semibold">{layout.label}</span>
                       </button>
                     );
                   })}
                 </div>
               </div>
 
+              {data.headerLayout === 'shape' && (
+                <div className="space-y-3">
+                  <label className="block text-xs font-semibold">Profile Image Shape</label>
+                  <div className="grid grid-cols-3 gap-2">
+                    {(
+                      [
+                        { id: 'circle', label: 'Circle' },
+                        { id: 'loop', label: 'Loop' },
+                        { id: 'flower', label: 'Flower' },
+                        { id: 'oval', label: 'Oval' },
+                        { id: 'rounded', label: 'Square' },
+                        { id: 'burst', label: 'Starburst' },
+                      ] as { id: ProfileShape; label: string }[]
+                    ).map((shape) => {
+                      const active = data.profileShape === shape.id;
+                      return (
+                        <button
+                          key={shape.id}
+                          type="button"
+                          onClick={() =>
+                            updateDataWithHistory((prev) => ({
+                              ...prev,
+                              profileShape: shape.id,
+                            }))
+                          }
+                          className={`rounded-xl border p-2.5 text-center transition-colors cursor-pointer ${
+                            active
+                              ? 'border-sky-500 bg-sky-500/15 text-sky-400'
+                              : isDarkUi
+                                ? 'border-[#2E2E2E] text-neutral-300 hover:border-[#3D3D3D]'
+                                : 'border-slate-200 text-slate-600 hover:border-slate-300'
+                          }`}
+                        >
+                          <div
+                            className="mx-auto mb-1.5 h-8 w-8 bg-sky-400"
+                            style={getProfileShapeStyle(shape.id)}
+                          />
+                          <span className="text-[11px] font-semibold">{shape.label}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
               {data.headerLayout === 'banner' && (
-                <div className="space-y-3 rounded-2xl border border-sky-200 bg-sky-50/60 p-4">
-                  <div className="flex items-center justify-between gap-3">
-                    <div>
-                      <span className="block text-xs font-semibold text-slate-900">
-                        Banner image / video
-                      </span>
-                      <span className="text-[11px] text-slate-500">
-                        Unggah gambar atau video untuk bagian atas.
-                      </span>
-                    </div>
+                <div className="space-y-3">
+                  <label className="block text-xs font-semibold">Banner Media &amp; Color</label>
+                  <div className="flex flex-wrap items-center gap-2">
                     <button
                       type="button"
                       onClick={() => bannerInputRef.current?.click()}
-                      className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700"
+                      className={`inline-flex items-center gap-1.5 rounded-full border px-3.5 py-2 text-xs font-semibold cursor-pointer ${
+                        isDarkUi
+                          ? 'border-[#333333] bg-[#262626] text-neutral-200 hover:border-sky-500'
+                          : 'border-slate-200 bg-white text-slate-700 hover:border-sky-300'
+                      }`}
                     >
-                      <Upload className="size-3.5" /> Upload
+                      <Upload className="size-3.5 text-sky-500" />
+                      Upload Image / Video
                     </button>
+                    {data.bannerUrl && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          updateDataWithHistory((prev) => ({ ...prev, bannerUrl: '' }))
+                        }
+                        className="rounded-full px-3 py-2 text-xs font-semibold text-rose-500 hover:bg-rose-500/10 cursor-pointer"
+                      >
+                        Remove media
+                      </button>
+                    )}
                     <input
                       ref={bannerInputRef}
                       type="file"
@@ -6124,37 +6719,9 @@ export default function BioLinkApp() {
                       className="hidden"
                     />
                   </div>
-                  {data.bannerUrl && (
-                    <div className="relative h-20 overflow-hidden rounded-xl">
-                      {data.bannerUrl.startsWith('data:video/') ? (
-                        <video
-                          src={data.bannerUrl}
-                          muted
-                          autoPlay
-                          loop
-                          className="h-full w-full object-cover"
-                        />
-                      ) : (
-                        <img
-                          src={data.bannerUrl}
-                          alt="Banner preview"
-                          className="h-full w-full object-cover"
-                        />
-                      )}
-                      <button
-                        type="button"
-                        onClick={() => updateDataWithHistory((prev) => ({ ...prev, bannerUrl: '' }))}
-                        className="absolute right-2 top-2 grid size-7 place-items-center rounded-full bg-white/90 text-slate-500"
-                        title="Hapus banner"
-                      >
-                        <X className="size-3.5" />
-                      </button>
-                    </div>
-                  )}
-                  <div className="flex items-center justify-between gap-3">
-                    <span className="text-xs font-semibold text-slate-700">Warna fallback</span>
-                    <div className="flex items-center gap-2">
-                      {['#0EA5E9', '#0284C7', '#38BDF8', '#0F172A', '#434B72'].map((hex) => (
+                  <div className="flex flex-wrap gap-2">
+                    {['#0EA5E9', '#161616', '#434B72', '#607784', '#0284C7', '#38BDF8'].map(
+                      (hex) => (
                         <button
                           key={hex}
                           type="button"
@@ -6162,434 +6729,406 @@ export default function BioLinkApp() {
                             updateDataWithHistory((prev) => ({ ...prev, bannerColor: hex }))
                           }
                           style={{ backgroundColor: hex }}
-                          className={`size-7 rounded-full border-2 ${data.bannerColor === hex ? 'scale-110 border-slate-900' : 'border-white'
+                          className={`w-8 h-8 rounded-full border cursor-pointer ${data.bannerColor === hex
+                            ? 'ring-2 ring-offset-2 ring-sky-500 border-white'
+                            : 'border-slate-300'
                             }`}
                         />
-                      ))}
-                    </div>
+                      )
+                    )}
                   </div>
                 </div>
               )}
 
-              {data.headerLayout === 'shape' && (
-                <div className="space-y-3 rounded-2xl border border-slate-200 p-4">
-                  <div>
-                    <p className="mb-2.5 text-xs font-semibold text-slate-800">Shape</p>
-                    <div className="grid grid-cols-3 gap-2 sm:grid-cols-6">
-                      {(
-                        [
-                          ['circle', 'Circle'],
-                          ['loop', 'Loop'],
-                          ['flower', 'Flower'],
-                          ['oval', 'Oval'],
-                          ['rounded', 'Rounded'],
-                          ['burst', 'Burst'],
-                        ] as [ProfileShape, string][]
-                      ).map(([shape, label]) => (
-                        <button
-                          key={shape}
-                          type="button"
-                          onClick={() =>
-                            updateDataWithHistory((prev) => ({ ...prev, profileShape: shape }))
-                          }
-                          className={`flex flex-col items-center gap-2 rounded-xl border p-2.5 text-[10px] font-semibold ${data.profileShape === shape
-                            ? 'border-sky-500 bg-sky-50/40 text-sky-700'
-                            : 'border-slate-200 text-slate-600'
-                            }`}
-                        >
-                          <span
-                            className="size-9 bg-slate-400"
-                            style={getProfileShapeStyle(shape)}
-                          />
-                          {label}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                </div>
-              )}
-
-              <div className="flex items-center justify-between py-2">
-                <div>
-                  <span className="text-xs font-semibold text-slate-800 block">Profile image</span>
-                  <span className="text-[11px] text-slate-400">Unggah foto profil baru</span>
-                </div>
-                <div className="flex items-center gap-3">
-                  <button
-                    type="button"
-                    onClick={() => fileInputRef.current?.click()}
-                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full border border-slate-200 hover:border-sky-400 hover:text-sky-600 text-xs font-semibold text-slate-700 cursor-pointer"
-                  >
-                    <Upload className="w-3.5 h-3.5" />
-                    Upload
-                  </button>
-                  <div className="relative">
-                    <img
-                      src={data.avatarUrl}
-                      alt={data.displayName}
-                      className="w-12 h-12 rounded-2xl object-cover border border-slate-200"
-                    />
-                    <input
-                      ref={fileInputRef}
-                      type="file"
-                      accept="image/*"
-                      onChange={handleAvatarUpload}
-                      className="hidden"
-                    />
-                  </div>
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 items-start">
-                <label className="text-xs font-semibold text-slate-700 pt-3">Title</label>
-                <div className="sm:col-span-2">
-                  <input
-                    type="text"
-                    maxLength={30}
-                    value={data.displayName}
-                    onChange={(e) =>
-                      updateDataWithHistory((prev) => ({ ...prev, displayName: e.target.value }))
-                    }
-                    placeholder={DEFAULT_TITLE}
-                    className="w-full bg-white border border-slate-200 rounded-2xl px-4 py-3 text-sm text-slate-900 focus:outline-none focus:border-sky-500"
-                  />
-                  <div className="text-right text-[11px] text-slate-400 mt-1">
-                    {data.displayName.length}/30
-                  </div>
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 items-start">
-                <label className="text-xs font-semibold text-slate-700 pt-3">Bio</label>
-                <div className="sm:col-span-2">
-                  <textarea
-                    rows={3}
-                    maxLength={160}
-                    value={data.bio}
-                    onChange={(e) =>
-                      updateDataWithHistory((prev) => ({ ...prev, bio: e.target.value }))
-                    }
-                    placeholder={DEFAULT_BIO_PLACEHOLDER}
-                    className="w-full bg-white border border-slate-200 rounded-2xl px-4 py-3 text-sm text-slate-900 focus:outline-none focus:border-sky-500 resize-none"
-                  />
-                  <div className="text-right text-[11px] text-slate-400 mt-1">
-                    {data.bio.length}/160
-                  </div>
-                </div>
-              </div>
-
-              <div className="pt-2 border-t border-slate-100 space-y-3">
-                <label className="text-xs font-semibold text-slate-800 block">
-                  Social Icons (Header)
-                </label>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              {/* Social Icons Editor */}
+              <div className="space-y-3 pt-2 border-t border-neutral-700/30">
+                <label className="block text-xs font-semibold">Social Media Links</label>
+                <div className="grid grid-cols-1 gap-2.5">
                   {[
-                    {
-                      key: 'instagram',
-                      label: 'Instagram URL',
-                      icon: Instagram,
-                      placeholder: 'https://instagram.com/...',
-                    },
-                    {
-                      key: 'tiktok',
-                      label: 'TikTok URL',
-                      icon: Music2,
-                      placeholder: 'https://tiktok.com/@...',
-                    },
-                    {
-                      key: 'whatsapp',
-                      label: 'WhatsApp',
-                      icon: MessageCircle,
-                      placeholder: '628123456789',
-                    },
-                    {
-                      key: 'youtube',
-                      label: 'YouTube URL',
-                      icon: Youtube,
-                      placeholder: 'https://youtube.com/@...',
-                    },
-                    {
-                      key: 'website',
-                      label: 'Website URL',
-                      icon: Globe,
-                      placeholder: 'https://domain.com',
-                    },
-                    {
-                      key: 'email',
-                      label: 'Email Kontak',
-                      icon: Mail,
-                      placeholder: 'nama@email.com',
-                    },
+                    { key: 'instagram', label: 'Instagram', icon: Instagram },
+                    { key: 'tiktok', label: 'TikTok', icon: Music2 },
+                    { key: 'whatsapp', label: 'WhatsApp', icon: MessageCircle },
+                    { key: 'youtube', label: 'YouTube', icon: Youtube },
+                    { key: 'website', label: 'Website', icon: Globe },
+                    { key: 'email', label: 'Email', icon: Mail },
                   ].map((item) => {
                     const Icon = item.icon;
                     return (
-                      <div key={item.key} className="space-y-1">
-                        <span className="text-[11px] font-medium text-slate-500">{item.label}</span>
-                        <div className="flex items-center gap-2 border border-slate-200 rounded-xl px-3 py-2 focus-within:border-sky-500">
-                          <Icon className="w-3.5 h-3.5 text-sky-500 shrink-0" />
-                          <input
-                            type="text"
-                            placeholder={item.placeholder}
-                            value={data.socials[item.key as keyof SocialChannels]}
-                            onChange={(e) =>
-                              updateDataWithHistory((prev) => ({
-                                ...prev,
-                                socials: { ...prev.socials, [item.key]: e.target.value },
-                              }))
-                            }
-                            className="w-full text-xs text-slate-800 focus:outline-none"
-                          />
+                      <div key={item.key} className="flex items-center gap-2.5">
+                        <div
+                          className={`w-9 h-9 rounded-xl border flex items-center justify-center shrink-0 ${
+                            isDarkUi
+                              ? 'bg-[#161616] border-[#2E2E2E] text-neutral-300'
+                              : 'bg-slate-50 border-slate-200 text-slate-600'
+                          }`}
+                        >
+                          <Icon className="w-4 h-4" />
                         </div>
+                        <input
+                          type="text"
+                          placeholder={`${item.label} URL / @username`}
+                          value={data.socials[item.key as keyof SocialChannels]}
+                          onChange={(e) =>
+                            updateDataWithHistory((prev) => ({
+                              ...prev,
+                              socials: { ...prev.socials, [item.key]: e.target.value },
+                            }))
+                          }
+                          className={`flex-1 border rounded-xl px-3.5 py-2 text-xs focus:outline-none focus:border-sky-500 ${
+                            isDarkUi
+                              ? 'bg-[#161616] border-[#333333] text-neutral-100'
+                              : 'bg-slate-50 border-slate-200 text-slate-900 focus:bg-white'
+                          }`}
+                        />
                       </div>
                     );
                   })}
                 </div>
               </div>
+
+              <div className="flex items-center justify-between gap-3 pt-4 border-t border-neutral-700/30">
+                <a
+                  href={getPublicProfileUrl(accountUsername, data.name || 'main')}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex items-center gap-1.5 text-xs font-semibold text-sky-500 hover:text-sky-400"
+                >
+                  <ExternalLink className="w-3.5 h-3.5" />
+                  Buka halaman publik
+                </a>
+                <button
+                  type="button"
+                  onClick={handleManualProfileSave}
+                  disabled={syncStatus === 'saving'}
+                  className="px-5 py-2.5 rounded-full bg-sky-500 hover:bg-sky-600 disabled:opacity-60 text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                >
+                  {syncStatus === 'saving' ? (
+                    <>
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                      Menyimpan...
+                    </>
+                  ) : (
+                    <>
+                      <Check className="w-3.5 h-3.5" />
+                      Simpan
+                    </>
+                  )}
+                </button>
+              </div>
             </div>
           )}
 
-          {/* TAB C: DESIGN */}
+          {/* PANEL 3: DESIGN */}
           {dashboardTab === 'design' && (
             <div className="space-y-6">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2">
-                  {designPanel !== 'menu' && (
-                    <button
-                      type="button"
-                      onClick={() => setDesignPanel('menu')}
-                      className="grid size-8 place-items-center rounded-full bg-slate-100 text-slate-600 hover:bg-slate-200 cursor-pointer"
-                      aria-label="Kembali ke menu desain"
-                    >
-                      <ArrowLeft className="size-4" />
-                    </button>
-                  )}
-                  <h2 className="text-xl font-bold tracking-tight text-slate-900">
-                    {(
-                      {
-                        menu: 'Design',
-                        theme: 'Theme',
-                        wallpaper: 'Wallpaper',
-                        buttons: 'Buttons',
-                        text: 'Text',
-                        colors: 'Colors',
-                        stickers: 'Stickers',
-                        footer: 'Footer',
-                      } as Record<DesignPanel, string>
-                    )[designPanel]}
-                  </h2>
-                </div>
-                <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={handleUndo}
-                    disabled={history.length === 0}
-                    className="p-2 rounded-full text-slate-600 hover:bg-slate-100 disabled:opacity-30 cursor-pointer"
-                    title="Undo"
-                  >
-                    <Undo2 className="w-4 h-4" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={handleRedo}
-                    disabled={redoStack.length === 0}
-                    className="p-2 rounded-full text-slate-600 hover:bg-slate-100 disabled:opacity-30 cursor-pointer"
-                    title="Redo"
-                  >
-                    <Redo2 className="w-4 h-4" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => void handleManualProfileSave()}
-                    className="px-4 py-2 rounded-full bg-sky-500 hover:bg-sky-600 text-white text-xs font-semibold transition-colors cursor-pointer"
-                  >
-                    Save
-                  </button>
-                </div>
+              {designPanel !== 'menu' && (
+                <button
+                  type="button"
+                  onClick={() => setDesignPanel('menu')}
+                  className={`inline-flex items-center gap-1.5 text-xs font-semibold cursor-pointer ${
+                    isDarkUi ? 'text-neutral-300 hover:text-white' : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  <ArrowLeft className="size-3.5" /> Back to Design
+                </button>
+              )}
+
+              <div>
+                <h2 className="text-lg font-bold">
+                  {(
+                    {
+                      menu: 'Design',
+                      theme: 'Theme',
+                      wallpaper: 'Wallpaper',
+                      buttons: 'Buttons',
+                      text: 'Text',
+                      colors: 'Colors',
+                      stickers: 'Stickers',
+                      footer: 'Footer',
+                    } as Record<DesignPanel, string>
+                  )[designPanel]}
+                </h2>
+                <p className="text-xs text-neutral-400 mt-0.5">
+                  Kustomisasi tampilan visual halaman publik BioLink dan tema situs web
+                </p>
               </div>
 
               {designPanel === 'menu' && (
-                <div>
+                <>
+                  {/* Tema Situs Web Dashboard & Editor langsung dari Design */}
+                  <div
+                    className={`rounded-2xl border p-4 space-y-3 ${
+                      isDarkUi ? 'border-[#2E2E2E] bg-[#161616]' : 'border-slate-200 bg-slate-50/70'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between">
+                      <span className="text-xs font-bold">Tema Dashboard &amp; Editor</span>
+                      <span className="text-[11px] text-neutral-400">
+                        {uiTheme === 'dark' ? 'Dark' : uiTheme === 'light' ? 'Light' : 'System'}
+                      </span>
+                    </div>
+                    <div className="grid grid-cols-3 gap-2">
+                      {(
+                        [
+                          { id: 'light', label: 'Light', icon: Sun },
+                          { id: 'dark', label: 'Dark', icon: Moon },
+                          { id: 'system', label: 'System', icon: Monitor },
+                        ] as {
+                          id: AppUiTheme;
+                          label: string;
+                          icon: React.FC<{ className?: string }>;
+                        }[]
+                      ).map((item) => {
+                        const Icon = item.icon;
+                        const active = uiTheme === item.id;
+                        return (
+                          <button
+                            key={item.id}
+                            type="button"
+                            onClick={() => {
+                              setUiTheme(item.id);
+                              showToast(`Tema situs diatur ke ${item.label}`);
+                            }}
+                            className={`flex items-center justify-center gap-1.5 rounded-xl border py-2 text-xs font-semibold transition-colors cursor-pointer ${
+                              active
+                                ? 'border-sky-500 bg-sky-500 text-white'
+                                : isDarkUi
+                                  ? 'border-[#333333] bg-[#262626] text-neutral-300 hover:border-[#444444]'
+                                  : 'border-slate-200 bg-white text-slate-700 hover:border-slate-300'
+                            }`}
+                          >
+                            <Icon className="size-3.5" />
+                            <span>{item.label}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-3 gap-2.5">
+                    {[
+                      {
+                        label: 'Minimal',
+                        wallpaper: '#FFFFFF',
+                        button: '#0EA5E9',
+                        text: '#FFFFFF',
+                        title: '#0F172A',
+                        variant: 'solid' as ButtonVariant,
+                      },
+                      {
+                        label: 'Dark',
+                        wallpaper: '#161616',
+                        button: '#38BDF8',
+                        text: '#0F172A',
+                        title: '#FFFFFF',
+                        variant: 'solid' as ButtonVariant,
+                      },
+                      {
+                        label: 'Warm',
+                        wallpaper: '#F5DFC6',
+                        button: '#433A31',
+                        text: '#FFFFFF',
+                        title: '#433A31',
+                        variant: 'solid' as ButtonVariant,
+                      },
+                    ].map((preset) => (
+                      <button
+                        key={preset.label}
+                        type="button"
+                        onClick={() =>
+                          updateDataWithHistory((prev) => ({
+                            ...prev,
+                            wallpaperColor: preset.wallpaper,
+                            buttonColor: preset.button,
+                            buttonTextColor: preset.text,
+                            titleColor: preset.title,
+                            buttonVariant: preset.variant,
+                          }))
+                        }
+                        className={`rounded-2xl border p-2.5 text-center transition-colors cursor-pointer ${
+                          isDarkUi
+                            ? 'border-[#2E2E2E] bg-[#161616] hover:border-sky-500'
+                            : 'border-slate-200 bg-white hover:border-sky-300'
+                        }`}
+                      >
+                        <div
+                          className="mb-2 flex h-16 flex-col justify-center gap-1.5 rounded-xl border border-slate-200/80 px-2.5"
+                          style={{ backgroundColor: preset.wallpaper }}
+                        >
+                          <span
+                            className="h-2.5 rounded-full"
+                            style={{ backgroundColor: preset.button }}
+                          />
+                          <span
+                            className="h-2.5 rounded-full"
+                            style={{ backgroundColor: preset.button }}
+                          />
+                        </div>
+                        <span className="text-xs font-semibold">{preset.label}</span>
+                      </button>
+                    ))}
+                  </div>
+
+                  <div className="divide-y divide-neutral-700/30 rounded-2xl border border-neutral-700/30">
+                    {(
+                      [
+                        { id: 'theme', label: 'Theme', desc: 'Preset tampilan siap pakai' },
+                        { id: 'wallpaper', label: 'Wallpaper', desc: 'Warna latar belakang halaman' },
+                        { id: 'buttons', label: 'Buttons', desc: 'Gaya dan warna tombol tautan' },
+                        { id: 'text', label: 'Text', desc: 'Pilihan jenis huruf halaman' },
+                        { id: 'colors', label: 'Colors', desc: 'Warna judul profil dan teks utama' },
+                        { id: 'stickers', label: 'Stickers', desc: 'Dekorasi sticker pada pratinjau' },
+                        { id: 'footer', label: 'Footer', desc: 'Tampilkan atau sembunyikan badge BioLink' },
+                      ] as { id: DesignPanel; label: string; desc: string }[]
+                    ).map((item) => (
+                      <button
+                        key={item.id}
+                        type="button"
+                        onClick={() => setDesignPanel(item.id)}
+                        className={`flex w-full items-center justify-between px-4 py-3.5 text-left transition-colors cursor-pointer ${
+                          isDarkUi ? 'hover:bg-[#161616]' : 'hover:bg-slate-50'
+                        }`}
+                      >
+                        <div>
+                          <p className="text-xs font-semibold">{item.label}</p>
+                          <p className="mt-0.5 text-[11px] text-neutral-400">{item.desc}</p>
+                        </div>
+                        <ChevronRight className="size-4 text-neutral-400" />
+                      </button>
+                    ))}
+                  </div>
+                </>
+              )}
+
+              {designPanel === 'theme' && (
+                <div className="grid grid-cols-2 gap-3">
                   {[
                     {
-                      panel: 'theme' as DesignPanel,
-                      label: 'Theme',
-                      preview: (
-                        <div className="grid size-8 place-items-center rounded-lg border border-slate-200 bg-slate-50">
-                          <span className="text-xs font-semibold text-slate-600">Aa</span>
-                        </div>
-                      ),
+                      label: 'Sky Classic',
+                      wallpaper: '#FFFFFF',
+                      button: '#0EA5E9',
+                      text: '#FFFFFF',
+                      title: '#0F172A',
+                      variant: 'solid' as ButtonVariant,
+                      font: 'DM Sans' as FontChoice,
                     },
                     {
-                      panel: 'wallpaper' as DesignPanel,
-                      label: 'Wallpaper',
-                      preview: (
-                        <div
-                          className="size-8 rounded-lg border border-slate-200"
-                          style={{ backgroundColor: data.wallpaperColor }}
-                        />
-                      ),
+                      label: 'Midnight Slate',
+                      wallpaper: '#161616',
+                      button: '#FFFFFF',
+                      text: '#0F172A',
+                      title: '#FFFFFF',
+                      variant: 'solid' as ButtonVariant,
+                      font: 'Plus Jakarta Sans' as FontChoice,
                     },
                     {
-                      panel: 'buttons' as DesignPanel,
-                      label: 'Buttons',
-                      preview: (
-                        <div className="grid size-8 place-items-center rounded-lg border border-slate-200 bg-slate-50">
-                          <span className="h-3.5 w-5 rounded-full bg-slate-700" />
-                        </div>
-                      ),
+                      label: 'Soft Blush',
+                      wallpaper: '#F5D5EA',
+                      button: '#18181B',
+                      text: '#FFFFFF',
+                      title: '#18181B',
+                      variant: 'solid' as ButtonVariant,
+                      font: 'Inter' as FontChoice,
                     },
                     {
-                      panel: 'text' as DesignPanel,
-                      label: 'Text',
-                      preview: (
-                        <div className="grid size-8 place-items-center rounded-lg border border-slate-200 bg-slate-50 text-xs font-bold text-slate-700">
-                          Aa
-                        </div>
-                      ),
+                      label: 'Sand Outline',
+                      wallpaper: '#F5DFC6',
+                      button: '#433A31',
+                      text: '#FFFFFF',
+                      title: '#433A31',
+                      variant: 'outline' as ButtonVariant,
+                      font: 'JetBrains Mono' as FontChoice,
                     },
-                    {
-                      panel: 'colors' as DesignPanel,
-                      label: 'Colors',
-                      preview: (
-                        <div
-                          className="size-8 rounded-full border border-slate-200"
-                          style={{ backgroundColor: data.buttonColor }}
-                        />
-                      ),
-                    },
-                    {
-                      panel: 'stickers' as DesignPanel,
-                      label: 'Stickers',
-                      preview: (
-                        <div className="grid size-8 place-items-center rounded-lg border border-slate-200 bg-slate-50">
-                          {data.stickers[0]?.src ? (
-                            <img src={data.stickers[0].src} alt="" className="size-5 object-contain" />
-                          ) : (
-                            <span className="text-xs font-semibold text-slate-500">✦</span>
-                          )}
-                        </div>
-                      ),
-                    },
-                    {
-                      panel: 'footer' as DesignPanel,
-                      label: 'Footer',
-                      preview: (
-                        <div className="grid size-8 place-items-center rounded-lg border border-slate-200 bg-slate-50 text-xs font-bold text-slate-500">
-                          *
-                        </div>
-                      ),
-                    },
-                  ].map((item) => (
+                  ].map((preset) => (
                     <button
-                      key={item.panel}
+                      key={preset.label}
                       type="button"
-                      onClick={() => setDesignPanel(item.panel)}
-                      className="flex w-full items-center gap-3.5 border-b border-slate-100 py-3.5 text-left transition-colors last:border-b-0 hover:bg-slate-50/70 cursor-pointer"
+                      onClick={() =>
+                        updateDataWithHistory((prev) => ({
+                          ...prev,
+                          wallpaperColor: preset.wallpaper,
+                          buttonColor: preset.button,
+                          buttonTextColor: preset.text,
+                          titleColor: preset.title,
+                          buttonVariant: preset.variant,
+                          fontFamily: preset.font,
+                        }))
+                      }
+                      className={`rounded-2xl border p-3 text-left transition-colors cursor-pointer ${
+                        isDarkUi
+                          ? 'border-[#2E2E2E] hover:border-sky-500'
+                          : 'border-slate-200 hover:border-sky-400'
+                      }`}
                     >
-                      {item.preview}
-                      <span className="flex-1 text-sm font-medium text-slate-800">{item.label}</span>
-                      <ChevronRight className="size-4 text-slate-400" />
+                      <div
+                        className="mb-2.5 flex h-20 flex-col justify-center gap-1.5 rounded-xl border border-slate-200 px-3"
+                        style={{ backgroundColor: preset.wallpaper }}
+                      >
+                        <span
+                          className="h-3 rounded-full"
+                          style={{ backgroundColor: preset.button }}
+                        />
+                        <span
+                          className="h-3 rounded-full opacity-80"
+                          style={{ backgroundColor: preset.button }}
+                        />
+                      </div>
+                      <p className="text-xs font-semibold">{preset.label}</p>
                     </button>
                   ))}
                 </div>
               )}
 
-              {designPanel === 'theme' && (
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-2.5">
-                    Preset Tema Solid
+              {(designPanel === 'wallpaper' || designPanel === 'colors') && (
+                <div className="space-y-3">
+                  <label className="block text-xs font-semibold">
+                    {designPanel === 'wallpaper'
+                      ? 'Wallpaper Solid Color'
+                      : 'Profile Title Text Color'}
                   </label>
-                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
-                    {[
-                      { name: 'Clean Sky', wall: '#FFFFFF', btn: '#0EA5E9', btnText: '#FFFFFF', variant: 'solid' as ButtonVariant },
-                      { name: 'Sky Cloud', wall: '#F0F9FF', btn: '#0284C7', btnText: '#FFFFFF', variant: 'solid' as ButtonVariant },
-                      { name: 'Midnight Ink', wall: '#0F172A', btn: '#38BDF8', btnText: '#0F172A', variant: 'solid' as ButtonVariant },
-                      { name: 'Deep Slate', wall: '#434B72', btn: '#FFFFFF', btnText: '#0F172A', variant: 'solid' as ButtonVariant },
-                      { name: 'Soft Sand', wall: '#F5DFC6', btn: '#1C1917', btnText: '#FFFFFF', variant: 'solid' as ButtonVariant },
-                      { name: 'Outline Minimal', wall: '#FFFFFF', btn: '#0F172A', btnText: '#0F172A', variant: 'outline' as ButtonVariant },
-                    ].map((preset) => (
-                      <button
-                        key={preset.name}
-                        type="button"
-                        onClick={() =>
-                          updateDataWithHistory((prev) => ({
-                            ...prev,
-                            wallpaperColor: preset.wall,
-                            buttonColor: preset.btn,
-                            buttonTextColor: preset.btnText,
-                            buttonVariant: preset.variant,
-                          }))
-                        }
-                        className="p-3 rounded-2xl border border-slate-200 hover:border-sky-400 text-left transition-all cursor-pointer"
-                      >
-                        <div
-                          style={{ backgroundColor: preset.wall }}
-                          className="w-full h-16 rounded-xl border border-slate-200/80 p-2.5 flex flex-col justify-end gap-1.5"
-                        >
-                          <div
-                            style={{
-                              backgroundColor: preset.variant === 'outline' ? 'transparent' : preset.btn,
-                              borderColor: preset.btn,
-                            }}
-                            className="h-2.5 w-full rounded-full border"
-                          />
-                          <div
-                            style={{
-                              backgroundColor: preset.variant === 'outline' ? 'transparent' : preset.btn,
-                              borderColor: preset.btn,
-                            }}
-                            className="h-2.5 w-3/4 rounded-full border"
-                          />
-                        </div>
-                        <span className="block text-xs font-semibold text-slate-800 mt-2">
-                          {preset.name}
-                        </span>
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              )}
-
-              {designPanel === 'wallpaper' && (
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-2.5">
-                    Wallpaper Solid Color
-                  </label>
-                  <div className="flex flex-wrap items-center gap-3">
+                  <div className="flex flex-wrap gap-2.5">
                     {WALLPAPER_SWATCHES.map((swatch) => {
-                      const active = data.wallpaperColor.toUpperCase() === swatch.hex;
+                      const currentHex =
+                        designPanel === 'wallpaper' ? data.wallpaperColor : data.titleColor;
+                      const selected = currentHex.toUpperCase() === swatch.hex;
                       return (
                         <button
                           key={swatch.hex}
                           type="button"
                           onClick={() =>
-                            updateDataWithHistory((prev) => ({ ...prev, wallpaperColor: swatch.hex }))
+                            updateDataWithHistory((prev) =>
+                              designPanel === 'wallpaper'
+                                ? { ...prev, wallpaperColor: swatch.hex }
+                                : { ...prev, titleColor: swatch.hex }
+                            )
                           }
                           style={{ backgroundColor: swatch.hex }}
-                          className={`w-9 h-9 rounded-full border flex items-center justify-center cursor-pointer transition-transform ${active
-                            ? 'ring-2 ring-offset-2 ring-sky-500 scale-105 border-slate-300'
-                            : 'border-slate-300 hover:scale-105'
+                          className={`w-9 h-9 rounded-full border flex items-center justify-center cursor-pointer ${selected
+                            ? 'ring-2 ring-offset-2 ring-sky-500 border-slate-300'
+                            : 'border-slate-300'
                             }`}
                           title={swatch.name}
                         >
-                          {active && (
+                          {selected && (
                             <Check
-                              className={`w-4 h-4 ${swatch.darkText ? 'text-slate-900' : 'text-white'}`}
+                              className={`w-4 h-4 ${swatch.darkText ? 'text-slate-900' : 'text-white'
+                                }`}
                             />
                           )}
                         </button>
                       );
                     })}
-                    <label className="w-9 h-9 rounded-full bg-slate-100 border border-slate-300 flex items-center justify-center text-slate-700 hover:bg-slate-200 cursor-pointer relative overflow-hidden">
+                    <label className="w-9 h-9 rounded-full bg-slate-100 border border-slate-300 flex items-center justify-center text-slate-700 cursor-pointer relative overflow-hidden">
                       <Palette className="w-4 h-4" />
                       <input
                         type="color"
-                        value={data.wallpaperColor}
+                        value={designPanel === 'wallpaper' ? data.wallpaperColor : data.titleColor}
                         onChange={(e) =>
-                          updateDataWithHistory((prev) => ({
-                            ...prev,
-                            wallpaperColor: e.target.value,
-                          }))
+                          updateDataWithHistory((prev) =>
+                            designPanel === 'wallpaper'
+                              ? { ...prev, wallpaperColor: e.target.value }
+                              : { ...prev, titleColor: e.target.value }
+                          )
                         }
                         className="opacity-0 absolute inset-0 w-full h-full cursor-pointer"
                       />
@@ -6598,43 +7137,51 @@ export default function BioLinkApp() {
                 </div>
               )}
 
-              {designPanel === 'buttons' && (
-                <div className="space-y-4">
-                  <div>
-                    <label className="block text-xs font-semibold text-slate-700 mb-2.5">
-                      Gaya Tombol
-                    </label>
-                    <div className="grid grid-cols-3 gap-2.5">
-                      {(
-                        [
-                          { id: 'solid', label: 'Solid Fill' },
-                          { id: 'outline', label: 'Outline' },
-                          { id: 'soft', label: 'Soft Tint' },
-                        ] as { id: ButtonVariant; label: string }[]
-                      ).map((v) => (
-                        <button
-                          key={v.id}
-                          type="button"
-                          onClick={() =>
-                            updateDataWithHistory((prev) => ({ ...prev, buttonVariant: v.id }))
-                          }
-                          className={`py-2.5 rounded-xl border text-xs font-semibold transition-all cursor-pointer ${data.buttonVariant === v.id
-                            ? 'border-sky-500 bg-sky-50 text-sky-700'
-                            : 'border-slate-200 text-slate-600 hover:border-slate-300'
-                            }`}
-                        >
-                          {v.label}
-                        </button>
-                      ))}
+              {(designPanel === 'buttons' || designPanel === 'colors') && (
+                <>
+                  {designPanel === 'buttons' && (
+                    <div className="space-y-3">
+                      <label className="block text-xs font-semibold">Button Style</label>
+                      <div className="grid grid-cols-3 gap-2.5">
+                        {(
+                          [
+                            { id: 'solid', label: 'Solid Fill' },
+                            { id: 'outline', label: 'Outline' },
+                            { id: 'soft', label: 'Soft Tint' },
+                          ] as { id: ButtonVariant; label: string }[]
+                        ).map((variant) => {
+                          const active = data.buttonVariant === variant.id;
+                          return (
+                            <button
+                              key={variant.id}
+                              type="button"
+                              onClick={() =>
+                                updateDataWithHistory((prev) => ({
+                                  ...prev,
+                                  buttonVariant: variant.id,
+                                }))
+                              }
+                              className={`py-3 px-2 rounded-xl border text-xs font-semibold transition-all cursor-pointer ${
+                                active
+                                  ? 'border-sky-500 bg-sky-500/15 text-sky-400'
+                                  : isDarkUi
+                                    ? 'border-[#2E2E2E] text-neutral-300 hover:border-[#3D3D3D]'
+                                    : 'border-slate-200 text-slate-600 hover:border-slate-300'
+                              }`}
+                            >
+                              {variant.label}
+                            </button>
+                          );
+                        })}
+                      </div>
                     </div>
-                  </div>
-                  <div>
-                    <label className="block text-xs font-semibold text-slate-700 mb-2.5">
-                      Warna Tombol
-                    </label>
-                    <div className="flex flex-wrap items-center gap-3">
+                  )}
+
+                  <div className="space-y-3">
+                    <label className="block text-xs font-semibold">Button Color</label>
+                    <div className="flex flex-wrap gap-2.5">
                       {BUTTON_SWATCHES.map((swatch) => {
-                        const active = data.buttonColor.toUpperCase() === swatch.bg;
+                        const selected = data.buttonColor.toUpperCase() === swatch.bg;
                         return (
                           <button
                             key={swatch.bg}
@@ -6647,17 +7194,19 @@ export default function BioLinkApp() {
                               }))
                             }
                             style={{ backgroundColor: swatch.bg }}
-                            className={`w-9 h-9 rounded-full border flex items-center justify-center cursor-pointer transition-transform ${active
-                              ? 'ring-2 ring-offset-2 ring-sky-500 scale-105 border-slate-300'
-                              : 'border-slate-300 hover:scale-105'
+                            className={`w-9 h-9 rounded-full border flex items-center justify-center cursor-pointer ${selected
+                              ? 'ring-2 ring-offset-2 ring-sky-500 border-slate-300'
+                              : 'border-slate-300'
                               }`}
                             title={swatch.name}
                           >
-                            {active && <Check style={{ color: swatch.text }} className="w-4 h-4" />}
+                            {selected && (
+                              <Check style={{ color: swatch.text }} className="w-4 h-4" />
+                            )}
                           </button>
                         );
                       })}
-                      <label className="w-9 h-9 rounded-full bg-slate-100 border border-slate-300 flex items-center justify-center text-slate-700 hover:bg-slate-200 cursor-pointer relative overflow-hidden">
+                      <label className="w-9 h-9 rounded-full bg-slate-100 border border-slate-300 flex items-center justify-center text-slate-700 cursor-pointer relative overflow-hidden">
                         <Palette className="w-4 h-4" />
                         <input
                           type="color"
@@ -6666,7 +7215,9 @@ export default function BioLinkApp() {
                             updateDataWithHistory((prev) => ({
                               ...prev,
                               buttonColor: e.target.value,
-                              buttonTextColor: isColorLight(e.target.value) ? '#0F172A' : '#FFFFFF',
+                              buttonTextColor: isColorLight(e.target.value)
+                                ? '#0F172A'
+                                : '#FFFFFF',
                             }))
                           }
                           className="opacity-0 absolute inset-0 w-full h-full cursor-pointer"
@@ -6674,113 +7225,56 @@ export default function BioLinkApp() {
                       </label>
                     </div>
                   </div>
-                </div>
+                </>
               )}
 
               {designPanel === 'text' && (
-                <div className="space-y-4">
-                  <div>
-                    <label className="block text-xs font-semibold text-slate-700 mb-2.5">
-                      Tipografi
-                    </label>
-                    <div className="grid grid-cols-2 gap-2.5">
-                      {(['DM Sans', 'Inter', 'Plus Jakarta Sans', 'JetBrains Mono'] as FontChoice[]).map(
-                        (font) => (
+                <div className="space-y-3">
+                  <label className="block text-xs font-semibold">Typography</label>
+                  <div className="grid grid-cols-2 gap-2.5">
+                    {(['DM Sans', 'Inter', 'Plus Jakarta Sans', 'JetBrains Mono'] as FontChoice[]).map(
+                      (font) => {
+                        const active = data.fontFamily === font;
+                        return (
                           <button
                             key={font}
                             type="button"
                             onClick={() =>
                               updateDataWithHistory((prev) => ({ ...prev, fontFamily: font }))
                             }
-                            className={`py-2.5 px-3 rounded-xl border text-xs font-semibold text-left transition-all cursor-pointer ${data.fontFamily === font
-                              ? 'border-sky-500 bg-sky-50 text-sky-700'
-                              : 'border-slate-200 text-slate-700 hover:border-slate-300'
-                              }`}
-                          >
-                            {font}
-                          </button>
-                        )
-                      )}
-                    </div>
-                  </div>
-                  <div>
-                    <label className="block text-xs font-semibold text-slate-700 mb-2">
-                      Warna Judul
-                    </label>
-                    <div className="flex items-center gap-2.5">
-                      {['#0F172A', '#FFFFFF', '#0369A1', '#7C3AED', '#E11D48'].map((hex) => (
-                        <button
-                          key={hex}
-                          type="button"
-                          onClick={() =>
-                            updateDataWithHistory((prev) => ({ ...prev, titleColor: hex }))
-                          }
-                          style={{ backgroundColor: hex }}
-                          className={`size-8 rounded-full border ${data.titleColor === hex
-                            ? 'ring-2 ring-offset-2 ring-sky-500 border-slate-400'
-                            : 'border-slate-300'
+                            className={`p-3 rounded-xl border text-left transition-all cursor-pointer ${
+                              active
+                                ? 'border-sky-500 bg-sky-500/15 text-sky-400'
+                                : isDarkUi
+                                  ? 'border-[#2E2E2E] text-neutral-200 hover:border-[#3D3D3D]'
+                                  : 'border-slate-200 text-slate-700 hover:border-slate-300'
                             }`}
-                        />
-                      ))}
-                      <input
-                        type="color"
-                        value={data.titleColor}
-                        onChange={(e) =>
-                          updateDataWithHistory((prev) => ({ ...prev, titleColor: e.target.value }))
-                        }
-                        className="size-8 cursor-pointer rounded-full border border-slate-300 bg-transparent p-0"
-                        title="Pilih warna judul"
-                      />
-                    </div>
-                  </div>
-                </div>
-              )}
-
-              {designPanel === 'colors' && (
-                <div className="space-y-4">
-                  <label className="block text-xs font-semibold text-slate-700">
-                    Palet Warna Cepat
-                  </label>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    {BUTTON_SWATCHES.map((swatch) => (
-                      <button
-                        key={swatch.bg}
-                        type="button"
-                        onClick={() =>
-                          updateDataWithHistory((prev) => ({
-                            ...prev,
-                            buttonColor: swatch.bg,
-                            buttonTextColor: swatch.text,
-                          }))
-                        }
-                        className="flex items-center gap-3 rounded-xl border border-slate-200 p-2.5 text-left hover:border-sky-400"
-                      >
-                        <span
-                          className="size-8 rounded-lg border border-slate-200"
-                          style={{ backgroundColor: swatch.bg }}
-                        />
-                        <span className="text-xs font-semibold text-slate-700">{swatch.name}</span>
-                      </button>
-                    ))}
+                          >
+                            <span className="text-xs font-bold block">{font}</span>
+                            <span className="text-[11px] opacity-70">Aa Bb Cc 123</span>
+                          </button>
+                        );
+                      }
+                    )}
                   </div>
                 </div>
               )}
 
               {designPanel === 'stickers' && (
                 <div className="space-y-4">
-                  <div className="flex items-center justify-between gap-3">
-                    <div>
-                      <p className="text-xs font-semibold text-slate-800">Stickers</p>
-                      <p className="text-[11px] text-slate-500">
-                        Klik sticker untuk menambahkan, lalu geser langsung pada preview HP.
-                      </p>
-                    </div>
+                  <div className="flex items-center justify-between gap-2">
+                    <label className="block text-xs font-semibold">Stickers</label>
                     <button
                       type="button"
                       onClick={() => stickerInputRef.current?.click()}
-                      className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:border-sky-400"
+                      className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-semibold cursor-pointer ${
+                        isDarkUi
+                          ? 'border-[#333333] bg-[#262626] text-neutral-200 hover:border-sky-500'
+                          : 'border-slate-200 bg-white text-slate-700 hover:border-sky-400'
+                      }`}
                     >
-                      <Upload className="size-3.5" /> Upload
+                      <Upload className="size-3.5" />
+                      Upload sticker
                     </button>
                     <input
                       ref={stickerInputRef}
@@ -6790,106 +7284,137 @@ export default function BioLinkApp() {
                       className="hidden"
                     />
                   </div>
-                  <div className="grid grid-cols-5 gap-2.5">
-                    {OPEN_STICKERS.map((stickerUrl, index) => (
-                      <button
-                        key={stickerUrl}
-                        type="button"
-                        onClick={() =>
-                          updateDataWithHistory((prev) => ({
-                            ...prev,
-                            stickers: [
-                              ...prev.stickers,
-                              {
-                                src: stickerUrl,
-                                x: index % 2 === 0 ? 15 : 82,
-                                y: 18 + (prev.stickers.length % 5) * 14,
-                                scale: 1,
-                              },
-                            ].slice(-8),
-                          }))
-                        }
-                        className="grid h-16 place-items-center rounded-2xl border border-slate-200 bg-slate-50/70 p-2.5 transition-colors hover:border-sky-400 hover:bg-sky-50/40"
-                      >
-                        <img
-                          src={stickerUrl}
-                          alt={`Sticker ${index + 1}`}
-                          className="size-10 object-contain"
-                          loading="lazy"
-                        />
-                      </button>
-                    ))}
-                  </div>
-                  {data.stickers.length > 0 && (
-                    <div className="space-y-2">
-                      <div className="flex items-center justify-between">
-                        <p className="text-[11px] font-semibold text-slate-500">
-                          Terpasang ({data.stickers.length})
-                        </p>
+                  <p className="text-[11px] text-neutral-400">
+                    Pilih sticker di bawah ini, lalu geser langsung di pratinjau ponsel.
+                  </p>
+                  <div className="grid grid-cols-5 gap-2">
+                    {OPEN_STICKERS.map((stickerUrl) => {
+                      const active = data.stickers.some((item) => item.src === stickerUrl);
+                      return (
                         <button
+                          key={stickerUrl}
                           type="button"
                           onClick={() =>
-                            updateDataWithHistory((prev) => ({ ...prev, stickers: [] }))
-                          }
-                          className="text-xs font-semibold text-rose-500 hover:underline"
-                        >
-                          Hapus semua
-                        </button>
-                      </div>
-                      <div className="flex flex-wrap gap-2">
-                        {data.stickers.map((sticker, index) => (
-                          <div
-                            key={`${sticker.src}-${index}`}
-                            className="flex items-center gap-2 rounded-full border border-slate-200 bg-slate-50 py-1 pl-2 pr-1.5"
-                          >
-                            {sticker.src.startsWith('data:image/') || sticker.src.startsWith('http') ? (
-                              <img src={sticker.src} alt="" className="size-5 object-contain" />
-                            ) : (
-                              <span className="text-sm">{sticker.src}</span>
-                            )}
-                            <span className="text-[11px] text-slate-600">#{index + 1}</span>
-                            <button
-                              type="button"
-                              onClick={() =>
-                                updateDataWithHistory((prev) => ({
+                            updateDataWithHistory((prev) => {
+                              if (prev.stickers.some((item) => item.src === stickerUrl)) {
+                                return {
                                   ...prev,
-                                  stickers: prev.stickers.filter((_, i) => i !== index),
-                                }))
+                                  stickers: prev.stickers.filter((item) => item.src !== stickerUrl),
+                                };
                               }
-                              className="grid size-5 place-items-center rounded-full text-slate-400 hover:bg-rose-50 hover:text-rose-500"
-                              title="Hapus sticker"
-                            >
-                              <X className="size-3" />
-                            </button>
+                              const count = prev.stickers.length;
+                              return {
+                                ...prev,
+                                stickers: [
+                                  ...prev.stickers,
+                                  {
+                                    src: stickerUrl,
+                                    x: count % 2 === 0 ? 15 : 85,
+                                    y: 16 + (count % 4) * 16,
+                                    scale: 1,
+                                  },
+                                ].slice(-8),
+                              };
+                            })
+                          }
+                          className={`grid h-14 place-items-center rounded-xl border p-2 transition-colors cursor-pointer ${
+                            active
+                              ? 'border-sky-500 bg-sky-500/15'
+                              : isDarkUi
+                                ? 'border-[#2E2E2E] hover:border-[#3D3D3D]'
+                                : 'border-slate-200 hover:border-slate-300'
+                          }`}
+                        >
+                          <img src={stickerUrl} alt="" className="size-10 object-contain" />
+                        </button>
+                      );
+                    })}
+                  </div>
+                  {data.stickers.length > 0 && (
+                    <div className="space-y-2.5">
+                      {data.stickers.map((sticker, index) => (
+                        <div
+                          key={`${sticker.src}-${index}`}
+                          className={`flex items-center gap-3 rounded-xl border px-3 py-2 ${
+                            isDarkUi ? 'border-[#2E2E2E] bg-[#161616]' : 'border-slate-200'
+                          }`}
+                        >
+                          <img src={sticker.src} alt="" className="size-7 object-contain" />
+                          <div className="flex-1">
+                            <div className="mb-1 flex justify-between text-[11px] text-neutral-400">
+                              <span>Size</span>
+                              <span>{Math.round(sticker.scale * 100)}%</span>
+                            </div>
+                            <input
+                              type="range"
+                              min="0.6"
+                              max="2"
+                              step="0.1"
+                              value={sticker.scale}
+                              onChange={(event) => {
+                                const scale = Number(event.target.value);
+                                setData((prev) => ({
+                                  ...prev,
+                                  stickers: prev.stickers.map((item, itemIndex) =>
+                                    itemIndex === index ? { ...item, scale } : item
+                                  ),
+                                }));
+                              }}
+                              className="w-full accent-sky-500"
+                            />
                           </div>
-                        ))}
-                      </div>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              updateDataWithHistory((prev) => ({
+                                ...prev,
+                                stickers: prev.stickers.filter((_, itemIndex) => itemIndex !== index),
+                              }))
+                            }
+                            className="p-1.5 text-neutral-400 hover:text-rose-500"
+                            title="Hapus sticker"
+                          >
+                            <Trash2 className="size-4" />
+                          </button>
+                        </div>
+                      ))}
+                      <button
+                        type="button"
+                        onClick={() =>
+                          updateDataWithHistory((prev) => ({ ...prev, stickers: [] }))
+                        }
+                        className="text-xs font-semibold text-neutral-400 hover:text-rose-500 cursor-pointer"
+                      >
+                        Clear all stickers
+                      </button>
                     </div>
                   )}
                 </div>
               )}
 
               {designPanel === 'footer' && (
-                <div className="flex items-center justify-between rounded-2xl border border-slate-200 p-4">
+                <div className="flex items-center justify-between rounded-2xl border border-neutral-700/30 p-4">
                   <div>
-                    <p className="text-xs font-semibold text-slate-800">BioLink footer badge</p>
-                    <p className="text-[11px] text-slate-500 mt-0.5">
-                      Tampilkan badge BioLink di bagian bawah halaman.
+                    <p className="text-xs font-semibold">Show BioLink badge</p>
+                    <p className="mt-0.5 text-[11px] text-neutral-400">
+                      Menampilkan tombol &ldquo;Join @{accountUsername} on BioLink&rdquo; di bagian bawah
                     </p>
                   </div>
                   <button
                     type="button"
+                    role="switch"
+                    aria-checked={data.showFooterBadge}
                     onClick={() =>
                       updateDataWithHistory((prev) => ({
                         ...prev,
                         showFooterBadge: !prev.showFooterBadge,
                       }))
                     }
-                    className={`w-11 h-6 rounded-full p-0.5 transition-colors cursor-pointer ${data.showFooterBadge ? 'bg-sky-500' : 'bg-slate-200'
+                    className={`w-10 h-6 rounded-full transition-colors p-0.5 cursor-pointer ${data.showFooterBadge ? 'bg-sky-500' : isDarkUi ? 'bg-[#333333]' : 'bg-slate-200'
                       }`}
                   >
                     <div
-                      className={`w-5 h-5 rounded-full bg-white transition-transform ${data.showFooterBadge ? 'translate-x-5' : 'translate-x-0'
+                      className={`w-5 h-5 rounded-full bg-white shadow-2xs transition-transform ${data.showFooterBadge ? 'translate-x-4' : 'translate-x-0'
                         }`}
                     />
                   </button>
@@ -6899,9 +7424,9 @@ export default function BioLinkApp() {
           )}
         </section>
 
-        {/* RIGHT LIVE PHONE PREVIEW PANE */}
-        <aside
-          className={`flex-1 flex flex-col items-center justify-center py-2 ${mobileDashMode === 'editor' ? 'hidden lg:flex' : 'flex'
+        {/* RIGHT LIVE PHONE PREVIEW & UNDO/REDO */}
+        <section
+          className={`flex-1 flex flex-col items-center justify-center relative py-4 ${mobileDashMode === 'editor' ? 'hidden lg:flex' : 'flex'
             }`}
         >
           <LivePhoneMockup
@@ -6913,47 +7438,97 @@ export default function BioLinkApp() {
             onStickerMove={(index, x, y) =>
               setData((prev) => ({
                 ...prev,
-                stickers: prev.stickers.map((item, idx) =>
-                  idx === index ? { ...item, x, y } : item
+                stickers: prev.stickers.map((item, itemIndex) =>
+                  itemIndex === index ? { ...item, x, y } : item
                 ),
               }))
             }
             onStickerScale={(index, scale) =>
               setData((prev) => ({
                 ...prev,
-                stickers: prev.stickers.map((item, idx) =>
-                  idx === index ? { ...item, scale } : item
+                stickers: prev.stickers.map((item, itemIndex) =>
+                  itemIndex === index ? { ...item, scale } : item
                 ),
               }))
             }
             onStickerDelete={(index) =>
               updateDataWithHistory((prev) => ({
                 ...prev,
-                stickers: prev.stickers.filter((_, idx) => idx !== index),
+                stickers: prev.stickers.filter((_, itemIndex) => itemIndex !== index),
               }))
             }
           />
-        </aside>
+
+          <div className="mt-5 flex items-center gap-2">
+            <button
+              type="button"
+              onClick={handleUndo}
+              disabled={history.length === 0}
+              className={`w-9 h-9 rounded-full border flex items-center justify-center disabled:opacity-35 transition-colors cursor-pointer ${
+                isDarkUi
+                  ? 'bg-[#1E1E1E] border-[#2E2E2E] text-neutral-300 hover:border-sky-500'
+                  : 'bg-white border-slate-200 text-slate-700 hover:border-sky-300'
+              }`}
+              title="Undo"
+            >
+              <Undo2 className="w-4 h-4" />
+            </button>
+            <button
+              type="button"
+              onClick={handleRedo}
+              disabled={redoStack.length === 0}
+              className={`w-9 h-9 rounded-full border flex items-center justify-center disabled:opacity-35 transition-colors cursor-pointer ${
+                isDarkUi
+                  ? 'bg-[#1E1E1E] border-[#2E2E2E] text-neutral-300 hover:border-sky-500'
+                  : 'bg-white border-slate-200 text-slate-700 hover:border-sky-300'
+              }`}
+              title="Redo"
+            >
+              <Redo2 className="w-4 h-4" />
+            </button>
+            <button
+              type="button"
+              onClick={() => setShowShareModal(true)}
+              className={`px-3.5 h-9 rounded-full border text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer ${
+                isDarkUi
+                  ? 'bg-[#1E1E1E] border-[#2E2E2E] text-neutral-300 hover:border-sky-500'
+                  : 'bg-white border-slate-200 text-slate-700 hover:border-sky-300'
+              }`}
+              title="Tampilkan QR Code"
+            >
+              <QrCode className="w-3.5 h-3.5 text-sky-500" />
+              <span>QR</span>
+            </button>
+          </div>
+        </section>
       </div>
 
-      {/* MODAL: ADD / EDIT LINK */}
+      {/* MODAL: ADD / EDIT LINK ATAU GROUP */}
       {showAddLinkModal && (
-        <div className="fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-2xs flex items-center justify-center p-4">
-          <div className="bg-white border border-slate-200 rounded-3xl p-6 max-w-md w-full shadow-xl space-y-5">
+        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-2xs flex items-center justify-center p-4">
+          <div
+            className={`border rounded-3xl p-6 max-w-md w-full shadow-xl space-y-5 ${
+              isDarkUi
+                ? 'bg-[#1E1E1E] border-[#2E2E2E] text-neutral-100'
+                : 'bg-white border-slate-200 text-slate-900'
+            }`}
+          >
             <div className="flex items-center justify-between">
-              <h3 className="text-lg font-bold text-slate-900">
-                {modalItemType === 'group'
-                  ? editingLink
-                    ? 'Edit Kelompok'
-                    : 'Tambah Kelompok Baru'
-                  : editingLink
-                    ? 'Edit Link'
+              <h3 className="text-base font-bold">
+                {editingLink
+                  ? modalItemType === 'group'
+                    ? 'Edit Group'
+                    : 'Edit Link'
+                  : modalItemType === 'group'
+                    ? 'Tambah Group Baru'
                     : 'Tambah Link Baru'}
               </h3>
               <button
                 type="button"
                 onClick={() => setShowAddLinkModal(false)}
-                className="p-1.5 rounded-full text-slate-400 hover:bg-slate-100 cursor-pointer"
+                className={`p-1.5 rounded-full text-neutral-400 cursor-pointer ${
+                  isDarkUi ? 'hover:bg-[#2A2A2A]' : 'hover:bg-slate-100'
+                }`}
               >
                 <X className="w-4 h-4" />
               </button>
@@ -6961,46 +7536,56 @@ export default function BioLinkApp() {
 
             <form onSubmit={handleSaveModalLink} className="space-y-4">
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-                  {modalItemType === 'group' ? 'Nama Kelompok' : 'Judul Link'}
+                <label className="block text-xs font-semibold mb-1.5">
+                  {modalItemType === 'group' ? 'Nama Group' : 'Judul Link'}
                 </label>
                 <input
                   type="text"
                   required
                   value={modalTitle}
                   onChange={(e) => setModalTitle(e.target.value)}
-                  placeholder={modalItemType === 'group' ? 'Contoh: Portofolio & Proyek' : 'Contoh: Website Portfolio'}
-                  className="w-full bg-slate-50 border border-slate-200 rounded-2xl px-4 py-3 text-sm text-slate-900 focus:outline-none focus:bg-white focus:border-sky-500"
+                  placeholder={modalItemType === 'group' ? 'Misal: Sosial Media atau Project' : 'Misal: Kunjungi Website Saya'}
+                  className={`w-full border rounded-2xl px-4 py-3 text-sm focus:outline-none focus:border-sky-500 ${
+                    isDarkUi
+                      ? 'bg-[#161616] border-[#333333] text-neutral-100'
+                      : 'bg-slate-50 border-slate-200 text-slate-900 focus:bg-white'
+                  }`}
                 />
               </div>
 
-              {modalItemType === 'link' && (
+              {modalItemType !== 'group' && (
                 <>
                   <div>
-                    <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-                      Destination URL
-                    </label>
+                    <label className="block text-xs font-semibold mb-1.5">URL Tujuan</label>
                     <input
                       type="text"
                       required
                       value={modalUrl}
                       onChange={(e) => setModalUrl(e.target.value)}
                       placeholder="https://example.com"
-                      className="w-full bg-slate-50 border border-slate-200 rounded-2xl px-4 py-3 text-sm text-slate-900 focus:outline-none focus:bg-white focus:border-sky-500"
+                      className={`w-full border rounded-2xl px-4 py-3 text-sm focus:outline-none focus:border-sky-500 ${
+                        isDarkUi
+                          ? 'bg-[#161616] border-[#333333] text-neutral-100'
+                          : 'bg-slate-50 border-slate-200 text-slate-900 focus:bg-white'
+                      }`}
                     />
                   </div>
 
                   {linkGroups.length > 0 && (
                     <div>
-                      <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-                        Kelompok (opsional)
+                      <label className="block text-xs font-semibold mb-1.5">
+                        Masukkan ke Group (opsional)
                       </label>
                       <select
                         value={modalGroupId}
                         onChange={(e) => setModalGroupId(e.target.value)}
-                        className="w-full bg-slate-50 border border-slate-200 rounded-2xl px-4 py-3 text-sm text-slate-900 focus:outline-none focus:bg-white focus:border-sky-500"
+                        className={`w-full border rounded-2xl px-4 py-3 text-sm focus:outline-none focus:border-sky-500 ${
+                          isDarkUi
+                            ? 'bg-[#161616] border-[#333333] text-neutral-100'
+                            : 'bg-slate-50 border-slate-200 text-slate-900 focus:bg-white'
+                        }`}
                       >
-                        <option value="">Tampilkan langsung</option>
+                        <option value="">Tanpa group (tampil langsung)</option>
                         {linkGroups.map((group) => (
                           <option key={group.id} value={group.id}>
                             {group.title}
@@ -7009,20 +7594,37 @@ export default function BioLinkApp() {
                       </select>
                     </div>
                   )}
+
+                  <div>
+                    <label className="block text-xs font-semibold mb-1.5">
+                      Gambar Preview (opsional)
+                    </label>
+                    <input
+                      type="url"
+                      value={modalThumbnailUrl}
+                      onChange={(e) => setModalThumbnailUrl(e.target.value)}
+                      placeholder="Kosongkan untuk screenshot web otomatis, atau isi URL gambar"
+                      className={`w-full border rounded-2xl px-4 py-3 text-sm focus:outline-none focus:border-sky-500 ${
+                        isDarkUi
+                          ? 'bg-[#161616] border-[#333333] text-neutral-100'
+                          : 'bg-slate-50 border-slate-200 text-slate-900 focus:bg-white'
+                      }`}
+                    />
+                  </div>
                 </>
               )}
 
               <div>
-                <div className="mb-1.5 flex items-center justify-between">
-                  <label className="block text-xs font-semibold text-slate-700">
+                <div className="flex items-center justify-between mb-1.5">
+                  <label className="block text-xs font-semibold">
                     Icon (opsional)
                   </label>
                   <button
                     type="button"
                     onClick={() => linkIconInputRef.current?.click()}
-                    className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2.5 py-1 text-[11px] font-semibold text-slate-700 hover:bg-slate-200 cursor-pointer"
+                    className="inline-flex items-center gap-1 text-[11px] font-semibold text-sky-500 hover:text-sky-400 cursor-pointer"
                   >
-                    <Upload className="w-3 h-3" /> Upload icon
+                    <Upload className="w-3 h-3" /> Upload Foto
                   </button>
                   <input
                     ref={linkIconInputRef}
@@ -7032,49 +7634,58 @@ export default function BioLinkApp() {
                     className="hidden"
                   />
                 </div>
-                <div className="grid grid-cols-5 gap-1.5">
+
+                <div className="grid grid-cols-5 gap-1.5 mb-2.5">
                   {Object.entries(LINK_LUCIDE_ICONS).map(([key, item]) => {
-                    const IconComponent = item.icon;
-                    const token = `lucide:${key}`;
-                    const selected = modalIconUrl.trim() === token;
+                    const IconComp = item.icon;
+                    const value = `lucide:${key}`;
+                    const selected = modalIconUrl === value;
                     return (
                       <button
                         key={key}
                         type="button"
-                        onClick={() => setModalIconUrl(selected ? '' : token)}
+                        onClick={() => setModalIconUrl(selected ? '' : value)}
                         title={item.label}
-                        className={`h-9 rounded-xl border flex items-center justify-center transition-colors cursor-pointer ${
+                        className={`flex flex-col items-center justify-center gap-1 py-2 rounded-xl border text-[10px] font-medium transition-colors cursor-pointer ${
                           selected
-                            ? 'border-sky-500 bg-sky-50 text-sky-600'
-                            : 'border-slate-200 bg-slate-50 text-slate-600 hover:bg-white hover:border-slate-300'
+                            ? 'border-sky-500 bg-sky-500/15 text-sky-400'
+                            : isDarkUi
+                              ? 'border-[#2E2E2E] bg-[#161616] text-neutral-400 hover:border-[#3D3D3D]'
+                              : 'border-slate-200 bg-slate-50 text-slate-600 hover:border-slate-300'
                         }`}
                       >
-                        <IconComponent className="w-4 h-4" />
+                        <IconComp className="w-3.5 h-3.5" />
+                        <span className="truncate max-w-full px-1">{item.label}</span>
                       </button>
                     );
                   })}
                 </div>
+
+                <input
+                  type="text"
+                  value={modalIconUrl}
+                  onChange={(e) => setModalIconUrl(e.target.value)}
+                  placeholder={modalItemType === 'group' ? 'Pilih icon di atas atau upload foto' : 'Kosongkan untuk icon website otomatis, atau isi URL gambar'}
+                  className={`w-full border rounded-2xl px-4 py-2.5 text-xs focus:outline-none focus:border-sky-500 ${
+                    isDarkUi
+                      ? 'bg-[#161616] border-[#333333] text-neutral-100'
+                      : 'bg-slate-50 border-slate-200 text-slate-900 focus:bg-white'
+                  }`}
+                />
                 {modalIconUrl && (
-                  <div className="mt-2 flex items-center justify-between rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5">
-                    <div className="flex items-center gap-2 text-xs text-slate-700">
-                      {modalIconUrl.startsWith('lucide:') ? (
-                        <>
-                          {renderLinkIcon({ id: '', title: '', url: '', active: true, clicks: 0, iconUrl: modalIconUrl }, 'w-4 h-4 text-sky-600')}
-                          <span>
-                            {LINK_LUCIDE_ICONS[modalIconUrl.replace('lucide:', '')]?.label || 'Icon'}
-                          </span>
-                        </>
-                      ) : (
-                        <>
-                          <img src={modalIconUrl} alt="" className="w-5 h-5 rounded object-cover" />
-                          <span>Icon kustom</span>
-                        </>
-                      )}
-                    </div>
+                  <div className="mt-2 flex items-center gap-2 text-xs text-neutral-400">
+                    {modalIconUrl.startsWith('lucide:') ? (
+                      <span className="w-7 h-7 rounded-full bg-sky-500/15 text-sky-500 flex items-center justify-center">
+                        {renderLinkIcon({ id: '', title: '', url: '', active: true, clicks: 0, iconUrl: modalIconUrl }, 'w-4 h-4')}
+                      </span>
+                    ) : (
+                      <img src={modalIconUrl} alt="Icon" className="w-7 h-7 rounded-full object-cover border border-slate-200" />
+                    )}
+                    <span className="flex-1 truncate">Icon terpilih</span>
                     <button
                       type="button"
                       onClick={() => setModalIconUrl('')}
-                      className="text-[11px] font-semibold text-rose-500 hover:underline cursor-pointer"
+                      className="text-rose-500 hover:underline text-[11px] cursor-pointer"
                     >
                       Hapus
                     </button>
@@ -7086,7 +7697,11 @@ export default function BioLinkApp() {
                 <button
                   type="button"
                   onClick={() => setShowAddLinkModal(false)}
-                  className="flex-1 py-3 rounded-full border border-slate-200 text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
+                  className={`flex-1 py-3 rounded-full border text-xs font-semibold cursor-pointer ${
+                    isDarkUi
+                      ? 'border-[#333333] text-neutral-300 hover:bg-[#262626]'
+                      : 'border-slate-200 text-slate-700 hover:bg-slate-50'
+                  }`}
                 >
                   Batal
                 </button>
@@ -7102,67 +7717,28 @@ export default function BioLinkApp() {
         </div>
       )}
 
-      {/* MODAL: QR CODE & SHARE */}
-      {showShareModal && (
-        <div
-          onClick={() => setShowShareModal(false)}
-          className="fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-2xs flex items-center justify-center p-4"
-        >
-          <div
-            onClick={(e) => e.stopPropagation()}
-            className="bg-white border border-slate-200 rounded-3xl p-6 max-w-sm w-full shadow-xl text-center space-y-5"
-          >
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-semibold text-slate-500">Share BioLink</span>
-              <button
-                type="button"
-                onClick={() => setShowShareModal(false)}
-                className="p-1.5 rounded-full text-slate-400 hover:bg-slate-100 cursor-pointer"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            <div>
-              <h3 className="text-lg font-bold text-slate-900">
-                {data.displayName || data.name}
-              </h3>
-              <p className="text-xs text-slate-500 mt-0.5">
-                {APP_URL.replace(/^https?:\/\//, '')}/{accountUsername}/{data.name}
-              </p>
-            </div>
-
-            <div className="flex justify-center">
-              <SolidQRCode url={getPublicProfileUrl(accountUsername, data.name)} />
-            </div>
-
-            <button
-              type="button"
-              onClick={handleCopyShareUrl}
-              className="w-full bg-sky-500 hover:bg-sky-600 text-white font-semibold text-xs py-3.5 rounded-full flex items-center justify-center gap-2 transition-colors cursor-pointer"
-            >
-              {copied ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4" />}
-              <span>{copied ? 'Link Copied!' : 'Copy BioLink URL'}</span>
-            </button>
-          </div>
-        </div>
-      )}
-
+      {/* MODAL: SHARE LINK ITEM */}
       {activeShareLink && (
         <div
           onClick={() => setActiveShareLink(null)}
-          className="fixed inset-0 z-50 bg-slate-950/55 flex items-end sm:items-center justify-center p-0 sm:p-4"
+          className="fixed inset-0 z-50 bg-black/60 backdrop-blur-2xs flex items-end sm:items-center justify-center p-0 sm:p-4"
         >
           <div
             onClick={(event) => event.stopPropagation()}
-            className="bg-white rounded-t-[28px] sm:rounded-3xl p-5 sm:p-6 max-w-sm w-full shadow-xl space-y-4"
+            className={`border rounded-t-[28px] sm:rounded-3xl p-5 sm:p-6 max-w-sm w-full shadow-xl space-y-4 ${
+              isDarkUi
+                ? 'bg-[#1E1E1E] border-[#2E2E2E] text-neutral-100'
+                : 'bg-white border-slate-200 text-slate-900'
+            }`}
           >
             <div className="flex items-center justify-between">
-              <h3 className="text-sm font-bold text-slate-900">Share link</h3>
+              <h3 className="text-sm font-bold">Share link</h3>
               <button
                 type="button"
                 onClick={() => setActiveShareLink(null)}
-                className="p-1.5 rounded-full text-slate-400 hover:bg-slate-100 cursor-pointer"
+                className={`p-1.5 rounded-full text-neutral-400 cursor-pointer ${
+                  isDarkUi ? 'hover:bg-[#2A2A2A]' : 'hover:bg-slate-100'
+                }`}
               >
                 <X className="w-4 h-4" />
               </button>
@@ -7190,7 +7766,9 @@ export default function BioLinkApp() {
               <button
                 type="button"
                 onClick={() => void copyTextToClipboard(activeShareLink.url, 'Link')}
-                className="h-11 rounded-full border border-slate-200 text-xs font-semibold flex items-center justify-center gap-2 cursor-pointer"
+                className={`h-11 rounded-full border text-xs font-semibold flex items-center justify-center gap-2 cursor-pointer ${
+                  isDarkUi ? 'border-[#333333] text-neutral-200' : 'border-slate-200 text-slate-800'
+                }`}
               >
                 <Copy className="w-4 h-4" /> Copy link
               </button>
@@ -7201,6 +7779,57 @@ export default function BioLinkApp() {
               >
                 <Share2 className="w-4 h-4" /> Bagikan
               </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL: SHARE & SOLID QR CODE */}
+      {showShareModal && (
+        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-2xs flex items-center justify-center p-4">
+          <div
+            className={`border rounded-3xl p-6 max-w-sm w-full shadow-xl text-center space-y-5 ${
+              isDarkUi
+                ? 'bg-[#1E1E1E] border-[#2E2E2E] text-neutral-100'
+                : 'bg-white border-slate-200 text-slate-900'
+            }`}
+          >
+            <div className="flex items-center justify-between">
+              <h3 className="text-base font-bold">Share BioLink</h3>
+              <button
+                type="button"
+                onClick={() => setShowShareModal(false)}
+                className={`p-1.5 rounded-full text-neutral-400 cursor-pointer ${
+                  isDarkUi ? 'hover:bg-[#2A2A2A]' : 'hover:bg-slate-100'
+                }`}
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="flex justify-center">
+              <SolidQRCode url={getPublicProfileUrl(accountUsername, data.name || 'main')} />
+            </div>
+
+            <div className="space-y-2">
+              <p className="text-xs text-neutral-400">Tautan BioLink Anda siap dibagikan</p>
+              <div
+                className={`flex items-center justify-between border rounded-full px-4 py-2.5 ${
+                  isDarkUi ? 'bg-[#161616] border-[#333333]' : 'bg-slate-50 border-slate-200'
+                }`}
+              >
+                <span className="text-xs font-semibold truncate">
+                  {getPublicProfileUrl(accountUsername, data.name || 'main').replace(/^https?:\/\//, '')}
+                </span>
+                <button
+                  type="button"
+                  onClick={handleCopyShareUrl}
+                  className="ml-2 px-3 py-1 rounded-full bg-sky-500 text-white text-xs font-semibold flex items-center gap-1 shrink-0 cursor-pointer"
+                >
+                  {copied ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />}
+                  <span>{copied ? 'Copied' : 'Copy'}</span>
+                </button>
+              </div>
             </div>
           </div>
         </div>
