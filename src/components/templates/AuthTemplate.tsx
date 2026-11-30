@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   ArrowLeft,
   Eye,
@@ -29,6 +29,9 @@ interface AuthTemplateProps {
   onGoogleLogin: () => void;
 }
 
+const RATE_LIMIT_STORAGE_KEY = 'biolink_auth_rate_limit_until';
+const RATE_LIMIT_DURATION_MS = 60 * 60 * 1000; // 1 jam
+
 const getPasswordStrength = (password: string) => {
   const checks = [
     password.length >= 6,
@@ -55,6 +58,29 @@ const getPasswordStrength = (password: string) => {
   };
 };
 
+const isRateLimitError = (rawError: string | null) => {
+  if (!rawError) return false;
+  const lower = rawError.toLowerCase();
+  return (
+    lower.includes('rate limit') ||
+    lower.includes('too many requests') ||
+    lower.includes('over_email_send_rate_limit')
+  );
+};
+
+const formatRemainingTime = (ms: number) => {
+  const totalSeconds = Math.max(0, Math.ceil(ms / 1000));
+  const hours = Math.floor(totalSeconds / 3600);
+  const minutes = Math.floor((totalSeconds % 3600) / 60);
+  const seconds = totalSeconds % 60;
+
+  const pad = (n: number) => String(n).padStart(2, '0');
+  if (hours > 0) {
+    return `${pad(hours)}:${pad(minutes)}:${pad(seconds)}`;
+  }
+  return `${pad(minutes)}:${pad(seconds)}`;
+};
+
 export const AuthTemplate: React.FC<AuthTemplateProps> = ({
   mode,
   email,
@@ -74,7 +100,68 @@ export const AuthTemplate: React.FC<AuthTemplateProps> = ({
 }) => {
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
+  const [rateLimitUntil, setRateLimitUntil] = useState<number | null>(() => {
+    try {
+      const saved = localStorage.getItem(RATE_LIMIT_STORAGE_KEY);
+      if (!saved) return null;
+      const parsed = Number(saved);
+      return Number.isFinite(parsed) && parsed > Date.now() ? parsed : null;
+    } catch {
+      return null;
+    }
+  });
+  const [now, setNow] = useState(() => Date.now());
+
   const strength = getPasswordStrength(password);
+  const isEmailSendingMode = mode === 'register' || mode === 'forgot';
+  const rateLimitTriggered = isEmailSendingMode && isRateLimitError(error);
+
+  useEffect(() => {
+    if (!rateLimitTriggered) return;
+
+    setRateLimitUntil((prev) => {
+      if (prev && prev > Date.now()) return prev;
+      const target = Date.now() + RATE_LIMIT_DURATION_MS;
+      try {
+        localStorage.setItem(RATE_LIMIT_STORAGE_KEY, String(target));
+      } catch {
+        // Abaikan jika storage tidak tersedia
+      }
+      return target;
+    });
+    setNow(Date.now());
+  }, [rateLimitTriggered, error]);
+
+  useEffect(() => {
+    if (!rateLimitUntil) return;
+
+    const timer = window.setInterval(() => {
+      const current = Date.now();
+      setNow(current);
+      if (current >= rateLimitUntil) {
+        setRateLimitUntil(null);
+        try {
+          localStorage.removeItem(RATE_LIMIT_STORAGE_KEY);
+        } catch {
+          // Abaikan jika storage tidak tersedia
+        }
+      }
+    }, 1000);
+
+    return () => window.clearInterval(timer);
+  }, [rateLimitUntil]);
+
+  const remainingMs = rateLimitUntil ? Math.max(0, rateLimitUntil - now) : 0;
+  const isCooldownActive = isEmailSendingMode && remainingMs > 0;
+
+  const displayError =
+    rateLimitTriggered || isCooldownActive
+      ? isCooldownActive
+        ? `IP telah mencapai limit, tunggu ${formatRemainingTime(remainingMs)}`
+        : 'IP telah mencapai limit, tunggu 1 jam.'
+      : isRateLimitError(error)
+        ? 'Terlalu banyak percobaan login, coba beberapa saat lagi.'
+        : error;
 
   const handleSwitchMode = (nextMode: AuthMode) => {
     setShowPassword(false);
@@ -152,13 +239,13 @@ export const AuthTemplate: React.FC<AuthTemplateProps> = ({
               <p className="text-xs text-slate-500 mt-1.5 leading-relaxed">{subtitleText}</p>
             </div>
 
-            {error && (
+            {displayError && (
               <div
                 role="alert"
                 className="flex items-start gap-2.5 bg-rose-50 border border-rose-200 text-rose-700 rounded-2xl px-4 py-3 text-xs leading-relaxed"
               >
                 <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
-                <span>{error}</span>
+                <span className="tabular-nums font-medium">{displayError}</span>
               </div>
             )}
 
@@ -176,11 +263,10 @@ export const AuthTemplate: React.FC<AuthTemplateProps> = ({
               {mode === 'register' && (
                 <div>
                   <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-                    Slug Halaman BioLink
+                    Username <span className="text-slate-400 font-normal">(Opsional)</span>
                   </label>
                   <input
                     type="text"
-                    required
                     maxLength={30}
                     value={username}
                     onChange={(e) =>
@@ -188,9 +274,16 @@ export const AuthTemplate: React.FC<AuthTemplateProps> = ({
                         e.target.value.toLowerCase().replace(/[^a-z0-9._-]/g, ''),
                       )
                     }
-                    placeholder="contoh: perdafos"
+                    placeholder="Kosongkan untuk otomatis (misal: user5919)"
                     className="w-full bg-white border border-slate-200 rounded-2xl px-4 py-3 text-sm text-slate-900 placeholder-slate-400 focus:outline-none focus:border-sky-500"
                   />
+                  <p className="text-[11px] text-slate-400 mt-1.5">
+                    Menjadi nama akun &amp; prefix URL: biolink.perdafos.my.id/
+                    <span className="text-slate-600 font-medium">
+                      {username.trim() || 'user5919'}
+                    </span>
+                    /...
+                  </p>
                 </div>
               )}
 
@@ -308,11 +401,17 @@ export const AuthTemplate: React.FC<AuthTemplateProps> = ({
 
               <button
                 type="submit"
-                disabled={submitting}
-                className="w-full bg-sky-500 hover:bg-sky-600 disabled:opacity-60 text-white font-semibold text-sm py-3.5 rounded-full transition-colors flex items-center justify-center gap-2 cursor-pointer"
+                disabled={submitting || isCooldownActive}
+                className="w-full bg-sky-500 hover:bg-sky-600 disabled:opacity-60 disabled:cursor-not-allowed text-white font-semibold text-sm py-3.5 rounded-full transition-colors flex items-center justify-center gap-2 cursor-pointer"
               >
                 {submitting && <Loader2 className="w-4 h-4 animate-spin" />}
-                <span>{submitting ? 'Memproses...' : submitText}</span>
+                <span className="tabular-nums">
+                  {submitting
+                    ? 'Memproses...'
+                    : isCooldownActive
+                      ? `Tunggu ${formatRemainingTime(remainingMs)}`
+                      : submitText}
+                </span>
               </button>
             </form>
 
