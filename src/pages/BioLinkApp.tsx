@@ -44,6 +44,7 @@ import {
   Code2,
   FolderGit2,
   ShoppingBag,
+  Sparkles,
   BookOpen,
   Camera,
   Music,
@@ -57,13 +58,20 @@ import {
   GripVertical,
 } from 'lucide-react';
 import { BrandMark } from '../components/atoms/BrandMark';
-import { AuthTemplate } from '../components/templates/AuthTemplate';
+import { AuthTemplate, type AuthMode } from '../components/templates/AuthTemplate';
 import { Card, CardContent, CardHeader, CardTitle } from '../components/ui/card';
 import { Button } from '../components/ui/button';
 
 // --- TYPES & INTERFACES ---
 
-type AppStep = 'login' | 'step-links' | 'step-profile' | 'step-color' | 'transition' | 'dashboard';
+type AppStep =
+  | 'login'
+  | 'session-expired'
+  | 'step-links'
+  | 'step-profile'
+  | 'step-color'
+  | 'transition'
+  | 'dashboard';
 type DashboardTab = 'content' | 'header' | 'design';
 type DesignPanel = 'menu' | 'theme' | 'wallpaper' | 'buttons' | 'text' | 'colors' | 'stickers' | 'footer';
 type DashboardSection =
@@ -138,7 +146,7 @@ interface BioPageState {
 
 interface ProfileSummary {
   id: string;
-  name: string;
+  name: string | null;
   display_name: string | null;
   avatar_url: string | null;
 }
@@ -208,9 +216,9 @@ const DEFAULT_AVATAR_URL =
 const DEFAULT_TITLE = 'Title';
 const DEFAULT_BIO_PLACEHOLDER = 'Lorem ipsum dolor sit amet, consectetur adipiscing elit.';
 const isCustomTitle = (title: string) =>
-  Boolean(title.trim()) && title.trim().toLowerCase() !== DEFAULT_TITLE.toLowerCase();
+  Boolean((title || '').trim()) && (title || '').trim().toLowerCase() !== DEFAULT_TITLE.toLowerCase();
 const isCustomBio = (bio: string) =>
-  Boolean(bio.trim()) && bio.trim().toLowerCase() !== DEFAULT_BIO_PLACEHOLDER.toLowerCase();
+  Boolean((bio || '').trim()) && (bio || '').trim().toLowerCase() !== DEFAULT_BIO_PLACEHOLDER.toLowerCase();
 
 const INITIAL_STATE: BioPageState = {
   accountEmail: '',
@@ -245,12 +253,15 @@ const INITIAL_STATE: BioPageState = {
 };
 
 const LOCAL_SESSION_KEY = 'biolink-local-session';
+const IDLE_TIMEOUT_MS = 15 * 60 * 1000; // 15 menit batas waktu idle
+const LAST_ACTIVITY_KEY = 'biolink-last-activity';
 
 const sanitizeLegacyProfileValue = (
-  value: string,
+  value: string | null | undefined,
   kind: 'displayName' | 'name' | 'bio',
 ) => {
-  const normalized = value.trim();
+  const safeValue = typeof value === 'string' ? value : '';
+  const normalized = safeValue.trim();
   const legacyText = normalized.toLowerCase();
 
   if (
@@ -272,11 +283,12 @@ const sanitizeLegacyProfileValue = (
     return '';
   }
 
-  return value;
+  return safeValue;
 };
 
-const getNameFromEmail = (email: string) => {
-  const localPart = email.split('@')[0] || 'John Doe';
+const getNameFromEmail = (email: string | null | undefined) => {
+  const safeEmail = typeof email === 'string' ? email : '';
+  const localPart = safeEmail.split('@')[0] || 'John Doe';
   const formatted = localPart
     .replace(/[._-]+/g, ' ')
     .replace(/\d+/g, '')
@@ -287,7 +299,7 @@ const getNameFromEmail = (email: string) => {
 };
 
 function isColorLight(hex: string): boolean {
-  const clean = hex.replace('#', '');
+  const clean = (hex || '').replace('#', '');
   if (clean.length !== 6) return true;
   const r = parseInt(clean.substring(0, 2), 16);
   const g = parseInt(clean.substring(2, 4), 16);
@@ -298,7 +310,7 @@ function isColorLight(hex: string): boolean {
 
 function hasGoodContrast(foreground: string, background: string): boolean {
   const luminance = (hex: string) => {
-    const clean = hex.replace('#', '');
+    const clean = (hex || '').replace('#', '');
     if (clean.length !== 6) return 0;
     const channels = [0, 2, 4].map((offset) => {
       const value = parseInt(clean.substring(offset, offset + 2), 16) / 255;
@@ -490,6 +502,7 @@ const LINK_LUCIDE_ICONS: Record<string, { label: string; icon: React.FC<{ classN
   code: { label: 'Code', icon: Code2 },
   github: { label: 'Project', icon: FolderGit2 },
   shop: { label: 'Shop', icon: ShoppingBag },
+  sparkles: { label: 'Featured', icon: Sparkles },
   book: { label: 'Article', icon: BookOpen },
   camera: { label: 'Photo', icon: Camera },
   music: { label: 'Music', icon: Music },
@@ -1154,7 +1167,7 @@ export default function BioLinkApp() {
   const [userId, setUserId] = useState<string | null>(null);
   const [authLoading, setAuthLoading] = useState<boolean>(true);
   const [authSubmitting, setAuthSubmitting] = useState<boolean>(false);
-  const [authMode, setAuthMode] = useState<'login' | 'register'>('login');
+  const [authMode, setAuthMode] = useState<AuthMode>('login');
   const [authError, setAuthError] = useState<string | null>(null);
   const [authNotice, setAuthNotice] = useState<string | null>(null);
   const [syncStatus, setSyncStatus] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
@@ -1162,9 +1175,10 @@ export default function BioLinkApp() {
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const toastTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  // Login / Register inputs (loginUsername = initial BioLink page `name`)
+  // Login / Register / Reset inputs
   const [loginEmail, setLoginEmail] = useState('');
   const [loginPassword, setLoginPassword] = useState('');
+  const [loginConfirmPassword, setLoginConfirmPassword] = useState('');
   const [loginPageName, setLoginPageName] = useState('');
 
   // Step 1 Onboarding Link Inputs
@@ -1585,7 +1599,7 @@ export default function BioLinkApp() {
         }
 
         const publicProfileRow = profile as {
-          name: string;
+          name: string | null;
           display_name: string | null;
           bio: string | null;
           avatar_url: string | null;
@@ -1608,11 +1622,16 @@ export default function BioLinkApp() {
           stickers: unknown[] | null;
         };
 
+        const safePublicName =
+          sanitizeLegacyProfileValue(publicProfileRow.name, 'name') ||
+          PUBLIC_ROUTE.pageName ||
+          'main';
+
         setPublicProfile({
           accountEmail: '',
-          name: sanitizeLegacyProfileValue(publicProfileRow.name, 'name'),
+          name: safePublicName,
           displayName: sanitizeLegacyProfileValue(
-            publicProfileRow.display_name || publicProfileRow.name,
+            publicProfileRow.display_name || safePublicName,
             'displayName',
           ),
           bio: sanitizeLegacyProfileValue(publicProfileRow.bio || '', 'bio'),
@@ -1676,7 +1695,7 @@ export default function BioLinkApp() {
       .eq('id', uid)
       .maybeSingle();
 
-    if (existingAccount?.username) {
+    if (typeof existingAccount?.username === 'string' && existingAccount.username.trim()) {
       setAccountUsername(existingAccount.username);
       return existingAccount.username;
     }
@@ -1688,7 +1707,9 @@ export default function BioLinkApp() {
       .select('username')
       .maybeSingle();
 
-    const resolvedUsername = (!insertError && insertedAccount?.username) || fallbackRandom;
+    const resolvedUsername =
+      (!insertError && typeof insertedAccount?.username === 'string' && insertedAccount.username) ||
+      fallbackRandom;
     setAccountUsername(resolvedUsername);
     return resolvedUsername;
   };
@@ -1703,6 +1724,7 @@ export default function BioLinkApp() {
   ) => {
     isHydratingRef.current = true;
     try {
+      const safeEmail = typeof email === 'string' ? email : '';
       await ensureAccountUsername(uid);
 
       const { data: ownedProfiles, error: profilesError } = await supabase
@@ -1717,7 +1739,10 @@ export default function BioLinkApp() {
         return;
       }
 
-      const profileRows = (ownedProfiles || []) as ProfileSummary[];
+      const profileRows = ((ownedProfiles || []) as ProfileSummary[]).map((row) => ({
+        ...row,
+        name: sanitizeLegacyProfileValue(row.name, 'name') || 'main',
+      }));
       setProfiles(profileRows);
 
       const savedProfileId = window.localStorage.getItem('biolink-active-profile-id');
@@ -1738,21 +1763,25 @@ export default function BioLinkApp() {
       if (profile) {
         setActiveProfileId(profile.id);
         window.localStorage.setItem('biolink-active-profile-id', profile.id);
-        const resolvedAccountName = accountDisplayName?.trim() || getNameFromEmail(email);
+        const safeAccountDisplayName =
+          typeof accountDisplayName === 'string' ? accountDisplayName.trim() : '';
+        const resolvedAccountName = safeAccountDisplayName || getNameFromEmail(safeEmail);
         setAccountName(sanitizeLegacyProfileValue(resolvedAccountName, 'displayName'));
         setAccountAvatar(accountImageUrl || profile.avatar_url || INITIAL_STATE.avatarUrl);
+
+        const safeProfileName = sanitizeLegacyProfileValue(profile.name, 'name') || 'main';
         const loadedDisplayName = sanitizeLegacyProfileValue(
-          profile.display_name || profile.name,
+          profile.display_name || safeProfileName,
           'displayName',
         );
         const shouldUseAccountName =
-          profile.display_name === profile.name ||
-          ['Untitled Linktree', 'User Baru', 'John Doe'].includes(
-            profile.display_name || '',
-          );
+          profile.display_name === safeProfileName ||
+          !profile.display_name ||
+          ['Untitled Linktree', 'User Baru', 'John Doe'].includes(profile.display_name);
+
         setData({
-          accountEmail: email,
-          name: sanitizeLegacyProfileValue(profile.name, 'name'),
+          accountEmail: safeEmail,
+          name: safeProfileName,
           displayName: shouldUseAccountName ? resolvedAccountName : loadedDisplayName,
           bio: sanitizeLegacyProfileValue(profile.bio || '', 'bio'),
           avatarUrl: profile.avatar_url || INITIAL_STATE.avatarUrl,
@@ -1776,14 +1805,21 @@ export default function BioLinkApp() {
         });
         setStep(isNewAccount ? 'step-links' : 'dashboard');
       } else {
-        const cleanPageName = (fallbackPageName || email.split('@')[0] || 'main')
+        const rawFallback =
+          typeof fallbackPageName === 'string' && fallbackPageName.trim()
+            ? fallbackPageName
+            : safeEmail.split('@')[0] || 'main';
+        const cleanPageName = rawFallback
           .toLowerCase()
-          .replace(/[^a-z0-9._-]/g, '');
+          .replace(/[^a-z0-9._-]/g, '') || 'main';
+        const safeAccountDisplayName =
+          typeof accountDisplayName === 'string' ? accountDisplayName.trim() : '';
+
         const newProfile: BioPageState = {
           ...INITIAL_STATE,
-          accountEmail: email,
-          name: cleanPageName || 'main',
-          displayName: accountDisplayName?.trim() || getNameFromEmail(email),
+          accountEmail: safeEmail,
+          name: cleanPageName,
+          displayName: safeAccountDisplayName || getNameFromEmail(safeEmail),
           links: [],
         };
 
@@ -1821,19 +1857,21 @@ export default function BioLinkApp() {
 
         setAccountName(
           sanitizeLegacyProfileValue(
-            accountDisplayName?.trim() || getNameFromEmail(email),
+            safeAccountDisplayName || getNameFromEmail(safeEmail),
             'displayName',
           ),
         );
         setAccountAvatar(accountImageUrl || INITIAL_STATE.avatarUrl);
         setActiveProfileId(uid);
         window.localStorage.setItem('biolink-active-profile-id', uid);
-        setProfiles([{
-          id: uid,
-          name: newProfile.name,
-          display_name: newProfile.displayName,
-          avatar_url: newProfile.avatarUrl,
-        }]);
+        setProfiles([
+          {
+            id: uid,
+            name: newProfile.name,
+            display_name: newProfile.displayName,
+            avatar_url: newProfile.avatarUrl,
+          },
+        ]);
         setData(newProfile);
         setStep('step-links');
       }
@@ -1867,13 +1905,15 @@ export default function BioLinkApp() {
       return;
     }
 
+    const safeProfileName = sanitizeLegacyProfileValue(profile.name, 'name') || 'main';
+
     setActiveProfileId(profileId);
     window.localStorage.setItem('biolink-active-profile-id', profileId);
     setData({
       accountEmail: data.accountEmail,
-      name: sanitizeLegacyProfileValue(profile.name, 'name'),
+      name: safeProfileName,
       displayName: sanitizeLegacyProfileValue(
-        profile.display_name || profile.name,
+        profile.display_name || safeProfileName,
         'displayName',
       ),
       bio: sanitizeLegacyProfileValue(profile.bio || '', 'bio'),
@@ -1920,7 +1960,12 @@ export default function BioLinkApp() {
       return;
     }
 
-    setProfiles((ownedProfiles || []) as ProfileSummary[]);
+    setProfiles(
+      ((ownedProfiles || []) as ProfileSummary[]).map((row) => ({
+        ...row,
+        name: sanitizeLegacyProfileValue(row.name, 'name') || 'main',
+      })),
+    );
   };
 
   const openCreateProfileQuickSetup = () => {
@@ -2066,9 +2111,12 @@ export default function BioLinkApp() {
     showToast('BioLink berhasil dihapus');
   };
 
-  // Restore authenticated Supabase sessions.
+  // Restore authenticated Supabase sessions & handle password recovery links.
   useEffect(() => {
     let mounted = true;
+    const isRecoveryHash =
+      window.location.hash.includes('type=recovery') ||
+      new URLSearchParams(window.location.search).get('type') === 'recovery';
 
     const restoreSession = async () => {
       try {
@@ -2081,7 +2129,24 @@ export default function BioLinkApp() {
           return;
         }
 
+        if (isRecoveryHash) {
+          setAuthMode('reset');
+          setStep('login');
+          return;
+        }
+
         if (session?.user) {
+          // Periksa apakah sesi sebelumnya sudah melewati batas waktu idle
+          const lastActivity = Number(window.localStorage.getItem(LAST_ACTIVITY_KEY) || 0);
+          if (lastActivity > 0 && Date.now() - lastActivity >= IDLE_TIMEOUT_MS) {
+            await supabase.auth.signOut();
+            window.localStorage.removeItem('biolink-active-profile-id');
+            window.localStorage.removeItem(LAST_ACTIVITY_KEY);
+            setStep('session-expired');
+            return;
+          }
+
+          window.localStorage.setItem(LAST_ACTIVITY_KEY, String(Date.now()));
           setUserId(session.user.id);
           setAuthProvider(session.user.app_metadata?.provider || 'email');
           const metadata = session.user.user_metadata || {};
@@ -2094,8 +2159,18 @@ export default function BioLinkApp() {
                 ? metadata.username
                 : undefined,
             false,
-            metadata.full_name || metadata.name || metadata.display_name,
-            metadata.avatar_url || metadata.picture,
+            typeof metadata.full_name === 'string'
+              ? metadata.full_name
+              : typeof metadata.name === 'string'
+                ? metadata.name
+                : typeof metadata.display_name === 'string'
+                  ? metadata.display_name
+                  : undefined,
+            typeof metadata.avatar_url === 'string'
+              ? metadata.avatar_url
+              : typeof metadata.picture === 'string'
+                ? metadata.picture
+                : undefined,
           );
         }
       } catch (error) {
@@ -2108,7 +2183,20 @@ export default function BioLinkApp() {
     };
 
     const { data: { subscription } } = supabase.auth.onAuthStateChange((event) => {
-      if (event === 'SIGNED_OUT' && mounted) {
+      if (!mounted) return;
+
+      if (event === 'PASSWORD_RECOVERY') {
+        setAuthMode('reset');
+        setAuthError(null);
+        setAuthNotice('Silakan buat kata sandi baru untuk akun Anda.');
+        setLoginPassword('');
+        setLoginConfirmPassword('');
+        setStep('login');
+        setAuthLoading(false);
+        return;
+      }
+
+      if (event === 'SIGNED_OUT') {
         setUserId(null);
         setAuthProvider('email');
         setAccountUsername(generateRandomAccountUsername());
@@ -2118,7 +2206,8 @@ export default function BioLinkApp() {
         setActiveProfileId(null);
         setProfiles([]);
         window.localStorage.removeItem('biolink-active-profile-id');
-        setStep('login');
+        window.localStorage.removeItem(LAST_ACTIVITY_KEY);
+        setStep((prev) => (prev === 'session-expired' ? 'session-expired' : 'login'));
       }
     });
 
@@ -2138,7 +2227,7 @@ export default function BioLinkApp() {
       return false;
     }
 
-    const cleanPageName = profileData.name
+    const cleanPageName = (profileData.name || '')
       .trim()
       .toLowerCase()
       .replace(/[^a-z0-9._-]/g, '');
@@ -2222,7 +2311,15 @@ export default function BioLinkApp() {
 
   // Auto-sync perubahan data ke Supabase (debounce 600ms)
   useEffect(() => {
-    if (!userId || !activeProfileId || step === 'login' || isHydratingRef.current) return;
+    if (
+      !userId ||
+      !activeProfileId ||
+      step === 'login' ||
+      step === 'session-expired' ||
+      isHydratingRef.current
+    ) {
+      return;
+    }
 
     setSyncStatus('saving');
     setSyncError(null);
@@ -2459,7 +2556,7 @@ export default function BioLinkApp() {
     reader.readAsDataURL(file);
   };
 
-  // --- STEP 0: LOGIN & REGISTER ---
+  // --- STEP 0: LOGIN, REGISTER & RESET PASSWORD ---
   const handleLoginSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setAuthError(null);
@@ -2467,9 +2564,63 @@ export default function BioLinkApp() {
     setAuthSubmitting(true);
 
     try {
+      if (authMode === 'forgot') {
+        const cleanEmail = (loginEmail || '').trim().toLowerCase();
+        if (!cleanEmail) {
+          setAuthError('Masukkan alamat email akun Anda.');
+          return;
+        }
+
+        const { error } = await supabase.auth.resetPasswordForEmail(cleanEmail, {
+          redirectTo: APP_URL,
+        });
+        if (error) {
+          setAuthError(`Gagal mengirim email reset: ${error.message}`);
+          return;
+        }
+
+        setAuthNotice(
+          'Tautan reset kata sandi telah dikirim ke email Anda. Periksa inbox atau folder spam.',
+        );
+        return;
+      }
+
+      if (authMode === 'reset') {
+        if (loginPassword.length < 6) {
+          setAuthError('Kata sandi baru minimal 6 karakter.');
+          return;
+        }
+        if (loginPassword !== loginConfirmPassword) {
+          setAuthError('Konfirmasi kata sandi tidak cocok.');
+          return;
+        }
+
+        const { data: updatedData, error } = await supabase.auth.updateUser({
+          password: loginPassword,
+        });
+        if (error) {
+          setAuthError(`Gagal memperbarui kata sandi: ${error.message}`);
+          return;
+        }
+
+        window.history.replaceState(null, '', window.location.pathname);
+        setLoginPassword('');
+        setLoginConfirmPassword('');
+        setAuthMode('login');
+        setAuthNotice('Kata sandi berhasil diperbarui.');
+
+        if (updatedData.user) {
+          window.localStorage.setItem(LAST_ACTIVITY_KEY, String(Date.now()));
+          setUserId(updatedData.user.id);
+          setAuthProvider(updatedData.user.app_metadata?.provider || 'email');
+          await loadUserProfile(updatedData.user.id, updatedData.user.email || '');
+        }
+        return;
+      }
+
       if (authMode === 'register') {
-        const cleanPageName = loginPageName.trim().toLowerCase().replace(/[^a-z0-9._-]/g, '');
-        const cleanEmail = loginEmail.trim().toLowerCase();
+        const cleanPageName = (loginPageName || '').trim().toLowerCase().replace(/[^a-z0-9._-]/g, '');
+        const cleanEmail = (loginEmail || '').trim().toLowerCase();
         if (!cleanPageName) {
           setAuthError('Name halaman BioLink wajib diisi (huruf kecil, angka, titik, underscore, atau tanda hubung).');
           return;
@@ -2497,6 +2648,7 @@ export default function BioLinkApp() {
         }
 
         if (signUpData.session && signUpData.user) {
+          window.localStorage.setItem(LAST_ACTIVITY_KEY, String(Date.now()));
           setUserId(signUpData.user.id);
           setAuthProvider(signUpData.user.app_metadata?.provider || 'email');
           await loadUserProfile(
@@ -2513,7 +2665,7 @@ export default function BioLinkApp() {
           setAuthMode('login');
         }
       } else {
-        const cleanEmail = loginEmail.trim().toLowerCase();
+        const cleanEmail = (loginEmail || '').trim().toLowerCase();
         const { data: signInData, error } = await supabase.auth.signInWithPassword({
           email: cleanEmail,
           password: loginPassword,
@@ -2529,6 +2681,7 @@ export default function BioLinkApp() {
           return;
         }
 
+        window.localStorage.setItem(LAST_ACTIVITY_KEY, String(Date.now()));
         setUserId(user.id);
         setAuthProvider(user.app_metadata?.provider || 'email');
         const metadata = user.user_metadata || {};
@@ -2541,8 +2694,18 @@ export default function BioLinkApp() {
               ? metadata.username
               : undefined,
           false,
-          metadata.full_name || metadata.name || metadata.display_name,
-          metadata.avatar_url || metadata.picture,
+          typeof metadata.full_name === 'string'
+            ? metadata.full_name
+            : typeof metadata.name === 'string'
+              ? metadata.name
+              : typeof metadata.display_name === 'string'
+                ? metadata.display_name
+                : undefined,
+          typeof metadata.avatar_url === 'string'
+            ? metadata.avatar_url
+            : typeof metadata.picture === 'string'
+              ? metadata.picture
+              : undefined,
         );
       }
     } catch (error) {
@@ -2558,6 +2721,7 @@ export default function BioLinkApp() {
     setAuthSubmitting(true);
 
     try {
+      window.localStorage.setItem(LAST_ACTIVITY_KEY, String(Date.now()));
       const { error } = await supabase.auth.signInWithOAuth({
         provider: 'google',
         options: {
@@ -2583,6 +2747,7 @@ export default function BioLinkApp() {
       return;
     }
     window.localStorage.removeItem('biolink-active-profile-id');
+    window.localStorage.removeItem(LAST_ACTIVITY_KEY);
     setUserId(null);
     setAuthProvider('email');
     setAccountUsername(generateRandomAccountUsername());
@@ -2595,10 +2760,80 @@ export default function BioLinkApp() {
     showToast('Berhasil keluar dari akun');
   };
 
+  const handleIdleLogout = useCallback(async () => {
+    setStep('session-expired');
+    await supabase.auth.signOut();
+    window.localStorage.removeItem('biolink-active-profile-id');
+    window.localStorage.removeItem(LAST_ACTIVITY_KEY);
+    setUserId(null);
+    setAuthProvider('email');
+    setAccountUsername(generateRandomAccountUsername());
+    setActiveProfileId(null);
+    setProfiles([]);
+    setData(INITIAL_STATE);
+    setHistory([]);
+    setRedoStack([]);
+    setShowAccountMenu(false);
+    setShowProfileMenu(false);
+    setShowAddLinkModal(false);
+    setShowShareModal(false);
+    setShowCreateProfileModal(false);
+    setActiveShareLink(null);
+  }, []);
+
+  // Pantau aktivitas pengguna & batas waktu idle (15 menit)
+  useEffect(() => {
+    if (!userId || PUBLIC_ROUTE || step === 'login' || step === 'session-expired') {
+      return;
+    }
+
+    const updateActivity = () => {
+      window.localStorage.setItem(LAST_ACTIVITY_KEY, String(Date.now()));
+    };
+
+    updateActivity();
+
+    const activityEvents: (keyof WindowEventMap)[] = [
+      'mousemove',
+      'mousedown',
+      'keydown',
+      'scroll',
+      'touchstart',
+    ];
+
+    let throttleTimer: ReturnType<typeof setTimeout> | null = null;
+    const handleUserActivity = () => {
+      if (throttleTimer) return;
+      throttleTimer = setTimeout(() => {
+        updateActivity();
+        throttleTimer = null;
+      }, 1000);
+    };
+
+    activityEvents.forEach((event) => {
+      window.addEventListener(event, handleUserActivity, { passive: true });
+    });
+
+    const intervalId = setInterval(() => {
+      const lastActivity = Number(window.localStorage.getItem(LAST_ACTIVITY_KEY) || Date.now());
+      if (Date.now() - lastActivity >= IDLE_TIMEOUT_MS) {
+        void handleIdleLogout();
+      }
+    }, 10_000);
+
+    return () => {
+      if (throttleTimer) clearTimeout(throttleTimer);
+      clearInterval(intervalId);
+      activityEvents.forEach((event) => {
+        window.removeEventListener(event, handleUserActivity);
+      });
+    };
+  }, [userId, step, handleIdleLogout]);
+
   const handleSaveAccountUsername = async () => {
     setIsSavingAccountUsername(true);
     try {
-      const cleanUsername = accountUsernameDraft.trim().toLowerCase();
+      const cleanUsername = (accountUsernameDraft || '').trim().toLowerCase();
       if (!cleanUsername) {
         showToast('Username akun tidak boleh kosong');
         return;
@@ -2612,7 +2847,7 @@ export default function BioLinkApp() {
         return;
       }
 
-      if (cleanUsername === accountUsername.trim().toLowerCase()) {
+      if (cleanUsername === (accountUsername || '').trim().toLowerCase()) {
         showToast('Username akun sudah sesuai');
         return;
       }
@@ -2692,6 +2927,7 @@ export default function BioLinkApp() {
 
     const { error: signOutError } = await supabase.auth.signOut();
     window.localStorage.removeItem('biolink-active-profile-id');
+    window.localStorage.removeItem(LAST_ACTIVITY_KEY);
     setUserId(null);
     setAuthProvider('email');
     setAccountUsername(generateRandomAccountUsername());
@@ -3083,7 +3319,51 @@ export default function BioLinkApp() {
   }
 
   // ============================================================================
-  // RENDER 1: HALAMAN LOGIN & REGISTER AKUN
+  // RENDER 1A: HALAMAN SESI BERAKHIR KARENA IDLE
+  // ============================================================================
+  if (step === 'session-expired') {
+    return (
+      <div className="min-h-screen bg-[#F3F4F6] text-slate-900 flex flex-col items-center justify-center px-4">
+        <div className="max-w-md w-full bg-white border border-slate-200 rounded-[32px] p-8 shadow-sm text-center space-y-6">
+          <div className="flex justify-center">
+            <BrandMark size="lg" />
+          </div>
+
+          <div className="mx-auto w-14 h-14 rounded-2xl bg-amber-50 border border-amber-200 text-amber-600 flex items-center justify-center">
+            <LogOut className="w-6 h-6" />
+          </div>
+
+          <div className="space-y-2">
+            <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-900">
+              Sesi Anda Telah Berakhir
+            </h1>
+            <p className="text-xs sm:text-sm text-slate-500 leading-relaxed">
+              Anda otomatis keluar karena tidak ada aktivitas selama 15 menit demi menjaga keamanan akun Anda. Silakan masuk kembali untuk melanjutkan.
+            </p>
+          </div>
+
+          <div className="pt-2">
+            <button
+              type="button"
+              onClick={() => {
+                setAuthMode('login');
+                setAuthError(null);
+                setAuthNotice('Silakan login kembali untuk mengakses dashboard Anda.');
+                setLoginPassword('');
+                setStep('login');
+              }}
+              className="w-full bg-sky-500 hover:bg-sky-600 text-white font-semibold text-sm py-3.5 rounded-full transition-colors cursor-pointer"
+            >
+              Login Ulang
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  // ============================================================================
+  // RENDER 1: HALAMAN LOGIN, REGISTER & RESET PASSWORD
   // ============================================================================
   if (step === 'login') {
     return (
@@ -3091,6 +3371,7 @@ export default function BioLinkApp() {
         mode={authMode}
         email={loginEmail}
         password={loginPassword}
+        confirmPassword={loginConfirmPassword}
         username={loginPageName}
         error={authError}
         notice={authNotice}
@@ -3099,9 +3380,12 @@ export default function BioLinkApp() {
           setAuthMode(mode);
           setAuthError(null);
           setAuthNotice(null);
+          setLoginPassword('');
+          setLoginConfirmPassword('');
         }}
         onEmailChange={setLoginEmail}
         onPasswordChange={setLoginPassword}
+        onConfirmPasswordChange={setLoginConfirmPassword}
         onUsernameChange={setLoginPageName}
         onSubmit={handleLoginSubmit}
         onGoogleLogin={handleGoogleLogin}
@@ -3652,6 +3936,9 @@ export default function BioLinkApp() {
       >
         <div className="flex items-center justify-between">
           <div>
+            <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-sky-600 bg-sky-50 px-2.5 py-1 rounded-full mb-1.5">
+              <Sparkles className="w-3 h-3" /> Quick Setup
+            </span>
             <h3 className="text-lg font-bold text-slate-900">Buat BioLink Baru</h3>
           </div>
           <button
@@ -3729,7 +4016,7 @@ export default function BioLinkApp() {
     const setupSteps = [
       Boolean(data.avatarUrl && data.avatarUrl !== DEFAULT_AVATAR_URL),
       isCustomTitle(data.displayName),
-      Boolean(accountUsername.trim()),
+      Boolean((accountUsername || '').trim()),
       isCustomBio(data.bio),
       actualLinks.length > 0,
       Object.values(data.socials).some(Boolean),
@@ -4999,8 +5286,9 @@ export default function BioLinkApp() {
                   <div className="flex flex-wrap items-center gap-4">
                     {profiles.map((profile) => {
                       const isActive = profile.id === activeProfileId;
+                      const safeProfileSlug = profile.name || 'main';
                       const profileTitle =
-                        profile.display_name?.trim() || profile.name || 'Untitled BioLink';
+                        profile.display_name?.trim() || safeProfileSlug || 'Untitled BioLink';
 
                       return (
                         <Card
@@ -5032,14 +5320,14 @@ export default function BioLinkApp() {
                               <div className="absolute inset-x-0 bottom-3 px-3">
                                 <p className="truncate text-[14px] font-bold">{profileTitle}</p>
                                 <p className="mt-0.5 truncate text-[11px] text-white/75">
-                                  /{accountUsername}/{profile.name}
+                                  /{accountUsername}/{safeProfileSlug}
                                 </p>
                               </div>
                             </div>
                             </button>
                             <div className="flex h-[50px] items-center justify-between px-3">
                               <span className="min-w-0 truncate text-[13px] font-bold">
-                                {profile.name}
+                                {safeProfileSlug}
                               </span>
                               <div className="flex shrink-0 items-center gap-1.5">
                                 <button
@@ -5590,7 +5878,7 @@ export default function BioLinkApp() {
                             ? `${data.links.filter((child) => child.groupId === link.id).length} tautan`
                             : `${link.clicks} clicks • ${link.groupId
                               ? `Kelompok: ${data.links.find((item) => item.id === link.groupId)?.title || '—'}`
-                              : link.url.replace(/^https?:\/\//, '')}`}
+                              : (link.url || '').replace(/^https?:\/\//, '')}`}
                         </p>
                       </div>
                     </div>
@@ -5990,128 +6278,72 @@ export default function BioLinkApp() {
                 </div>
               </div>
 
-              <div className="pt-2 border-t border-slate-100">
-                <div className="mb-3 flex items-center justify-between">
-                  <div>
-                    <p className="text-xs font-semibold text-slate-800">Social media</p>
-                    <p className="mt-0.5 text-[11px] text-slate-400">
-                      Tambahkan akun atau tautan yang ditampilkan di bawah profil.
-                    </p>
-                  </div>
-                  {Object.values(data.socials).some((value) => Boolean(value?.trim())) && (
-                    <span className="rounded-full bg-sky-50 px-2.5 py-1 text-[10px] font-semibold text-sky-600">
-                      Aktif
-                    </span>
-                  )}
-                </div>
-
-                <div className="grid gap-2.5">
-                  {(
-                    [
-                      {
-                        key: 'instagram',
-                        label: 'Instagram',
-                        icon: Instagram,
-                        placeholder: 'https://instagram.com/username',
-                      },
-                      {
-                        key: 'tiktok',
-                        label: 'TikTok',
-                        icon: Music2,
-                        placeholder: 'https://tiktok.com/@username',
-                      },
-                      {
-                        key: 'whatsapp',
-                        label: 'WhatsApp',
-                        icon: MessageCircle,
-                        placeholder: '628123456789',
-                      },
-                      {
-                        key: 'youtube',
-                        label: 'YouTube',
-                        icon: Youtube,
-                        placeholder: 'https://youtube.com/@channel',
-                      },
-                      {
-                        key: 'website',
-                        label: 'Website',
-                        icon: Globe,
-                        placeholder: 'https://example.com',
-                      },
-                      { key: 'email', label: 'Email', icon: Mail, placeholder: 'nama@email.com' },
-                    ] as const
-                  ).map((social) => {
-                    const Icon = social.icon;
-                    const socialKey = social.key as keyof SocialChannels;
+              <div className="pt-2 border-t border-slate-100 space-y-3">
+                <label className="text-xs font-semibold text-slate-800 block">
+                  Social Icons (Header)
+                </label>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  {[
+                    {
+                      key: 'instagram',
+                      label: 'Instagram URL',
+                      icon: Instagram,
+                      placeholder: 'https://instagram.com/...',
+                    },
+                    {
+                      key: 'tiktok',
+                      label: 'TikTok URL',
+                      icon: Music2,
+                      placeholder: 'https://tiktok.com/@...',
+                    },
+                    {
+                      key: 'whatsapp',
+                      label: 'WhatsApp',
+                      icon: MessageCircle,
+                      placeholder: '628123456789',
+                    },
+                    {
+                      key: 'youtube',
+                      label: 'YouTube URL',
+                      icon: Youtube,
+                      placeholder: 'https://youtube.com/@...',
+                    },
+                    {
+                      key: 'website',
+                      label: 'Website URL',
+                      icon: Globe,
+                      placeholder: 'https://domain.com',
+                    },
+                    {
+                      key: 'email',
+                      label: 'Email Kontak',
+                      icon: Mail,
+                      placeholder: 'nama@email.com',
+                    },
+                  ].map((item) => {
+                    const Icon = item.icon;
                     return (
-                      <div
-                        key={social.key}
-                        className="flex items-center gap-2.5 rounded-xl border border-slate-200 px-3 py-2.5 focus-within:border-sky-500"
-                      >
-                        <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-slate-50 text-slate-500">
-                          <Icon className="size-4" />
-                        </span>
-                        <label className="w-20 shrink-0 text-xs font-semibold text-slate-700">
-                          {social.label}
-                        </label>
-                        <input
-                          type={social.key === 'email' ? 'email' : 'text'}
-                          value={data.socials[socialKey] || ''}
-                          onChange={(e) =>
-                            updateDataWithHistory((prev) => ({
-                              ...prev,
-                              socials: {
-                                ...prev.socials,
-                                [socialKey]: e.target.value,
-                              },
-                            }))
-                          }
-                          placeholder={social.placeholder}
-                          className="min-w-0 flex-1 text-xs text-slate-900 outline-none placeholder:text-slate-400"
-                        />
-                        {data.socials[socialKey] && (
-                          <button
-                            type="button"
-                            onClick={() =>
+                      <div key={item.key} className="space-y-1">
+                        <span className="text-[11px] font-medium text-slate-500">{item.label}</span>
+                        <div className="flex items-center gap-2 border border-slate-200 rounded-xl px-3 py-2 focus-within:border-sky-500">
+                          <Icon className="w-3.5 h-3.5 text-sky-500 shrink-0" />
+                          <input
+                            type="text"
+                            placeholder={item.placeholder}
+                            value={data.socials[item.key as keyof SocialChannels]}
+                            onChange={(e) =>
                               updateDataWithHistory((prev) => ({
                                 ...prev,
-                                socials: {
-                                  ...prev.socials,
-                                  [socialKey]: '',
-                                },
+                                socials: { ...prev.socials, [item.key]: e.target.value },
                               }))
                             }
-                            className="grid size-7 shrink-0 place-items-center rounded-full text-slate-400 hover:bg-rose-50 hover:text-rose-600"
-                            title={`Hapus ${social.label}`}
-                          >
-                            <X className="size-3.5" />
-                          </button>
-                        )}
+                            className="w-full text-xs text-slate-800 focus:outline-none"
+                          />
+                        </div>
                       </div>
                     );
                   })}
                 </div>
-              </div>
-
-              <div className="flex items-center justify-between pt-2 border-t border-slate-100">
-                <span className="text-xs font-semibold text-slate-700">Title color</span>
-                <label className="inline-flex items-center gap-2.5 border border-slate-200 rounded-2xl px-3.5 py-2 cursor-pointer hover:border-sky-400">
-                  <span
-                    style={{ backgroundColor: data.titleColor }}
-                    className="w-5 h-5 rounded-md border border-slate-300"
-                  />
-                  <span className="text-xs font-mono text-slate-700 uppercase">
-                    {data.titleColor}
-                  </span>
-                  <input
-                    type="color"
-                    value={data.titleColor}
-                    onChange={(e) =>
-                      updateDataWithHistory((prev) => ({ ...prev, titleColor: e.target.value }))
-                    }
-                    className="sr-only"
-                  />
-                </label>
               </div>
             </div>
           )}
@@ -6125,26 +6357,25 @@ export default function BioLinkApp() {
                     <button
                       type="button"
                       onClick={() => setDesignPanel('menu')}
-                      className="grid size-8 place-items-center rounded-full text-slate-500 hover:bg-slate-100"
-                      title="Kembali"
+                      className="grid size-8 place-items-center rounded-full bg-slate-100 text-slate-600 hover:bg-slate-200 cursor-pointer"
+                      aria-label="Kembali ke menu desain"
                     >
                       <ArrowLeft className="size-4" />
                     </button>
                   )}
                   <h2 className="text-xl font-bold tracking-tight text-slate-900">
-                    {designPanel === 'menu'
-                      ? 'Design'
-                      : (
-                        {
-                          theme: 'Theme',
-                          wallpaper: 'Wallpaper',
-                          buttons: 'Buttons',
-                          text: 'Text',
-                          colors: 'Colors',
-                          stickers: 'Stickers',
-                          footer: 'Footer',
-                        } as Record<Exclude<DesignPanel, 'menu'>, string>
-                      )[designPanel]}
+                    {(
+                      {
+                        menu: 'Design',
+                        theme: 'Theme',
+                        wallpaper: 'Wallpaper',
+                        buttons: 'Buttons',
+                        text: 'Text',
+                        colors: 'Colors',
+                        stickers: 'Stickers',
+                        footer: 'Footer',
+                      } as Record<DesignPanel, string>
+                    )[designPanel]}
                   </h2>
                 </div>
                 <div className="flex items-center gap-2">
@@ -6153,6 +6384,7 @@ export default function BioLinkApp() {
                     onClick={handleUndo}
                     disabled={history.length === 0}
                     className="p-2 rounded-full text-slate-600 hover:bg-slate-100 disabled:opacity-30 cursor-pointer"
+                    title="Undo"
                   >
                     <Undo2 className="w-4 h-4" />
                   </button>
@@ -6161,6 +6393,7 @@ export default function BioLinkApp() {
                     onClick={handleRedo}
                     disabled={redoStack.length === 0}
                     className="p-2 rounded-full text-slate-600 hover:bg-slate-100 disabled:opacity-30 cursor-pointer"
+                    title="Redo"
                   >
                     <Redo2 className="w-4 h-4" />
                   </button>
@@ -6175,154 +6408,153 @@ export default function BioLinkApp() {
               </div>
 
               {designPanel === 'menu' && (
-                <div className="space-y-4">
-                  <button
-                    type="button"
-                    onClick={() => setDesignPanel('theme')}
-                    className="flex w-full items-center gap-3.5 rounded-2xl border border-slate-200 px-4 py-3.5 text-left transition-colors hover:border-slate-300"
-                  >
-                    <span className="grid size-11 shrink-0 place-items-center rounded-xl bg-slate-700 text-sm font-bold text-white">
-                      Aa
-                    </span>
-                    <span className="flex-1 text-sm font-semibold text-slate-800">Theme</span>
-                    <span className="text-xs text-slate-400">Custom</span>
-                    <ChevronRight className="size-4 text-slate-400" />
-                  </button>
+                <div>
+                  {[
+                    {
+                      panel: 'theme' as DesignPanel,
+                      label: 'Theme',
+                      preview: (
+                        <div className="grid size-8 place-items-center rounded-lg border border-slate-200 bg-slate-50">
+                          <span className="text-xs font-semibold text-slate-600">Aa</span>
+                        </div>
+                      ),
+                    },
+                    {
+                      panel: 'wallpaper' as DesignPanel,
+                      label: 'Wallpaper',
+                      preview: (
+                        <div
+                          className="size-8 rounded-lg border border-slate-200"
+                          style={{ backgroundColor: data.wallpaperColor }}
+                        />
+                      ),
+                    },
+                    {
+                      panel: 'buttons' as DesignPanel,
+                      label: 'Buttons',
+                      preview: (
+                        <div className="grid size-8 place-items-center rounded-lg border border-slate-200 bg-slate-50">
+                          <span className="h-3.5 w-5 rounded-full bg-slate-700" />
+                        </div>
+                      ),
+                    },
+                    {
+                      panel: 'text' as DesignPanel,
+                      label: 'Text',
+                      preview: (
+                        <div className="grid size-8 place-items-center rounded-lg border border-slate-200 bg-slate-50 text-xs font-bold text-slate-700">
+                          Aa
+                        </div>
+                      ),
+                    },
+                    {
+                      panel: 'colors' as DesignPanel,
+                      label: 'Colors',
+                      preview: (
+                        <div
+                          className="size-8 rounded-full border border-slate-200"
+                          style={{ backgroundColor: data.buttonColor }}
+                        />
+                      ),
+                    },
+                    {
+                      panel: 'stickers' as DesignPanel,
+                      label: 'Stickers',
+                      preview: (
+                        <div className="grid size-8 place-items-center rounded-lg border border-slate-200 bg-slate-50">
+                          {data.stickers[0]?.src ? (
+                            <img src={data.stickers[0].src} alt="" className="size-5 object-contain" />
+                          ) : (
+                            <span className="text-xs font-semibold text-slate-500">✦</span>
+                          )}
+                        </div>
+                      ),
+                    },
+                    {
+                      panel: 'footer' as DesignPanel,
+                      label: 'Footer',
+                      preview: (
+                        <div className="grid size-8 place-items-center rounded-lg border border-slate-200 bg-slate-50 text-xs font-bold text-slate-500">
+                          *
+                        </div>
+                      ),
+                    },
+                  ].map((item) => (
+                    <button
+                      key={item.panel}
+                      type="button"
+                      onClick={() => setDesignPanel(item.panel)}
+                      className="flex w-full items-center gap-3.5 border-b border-slate-100 py-3.5 text-left transition-colors last:border-b-0 hover:bg-slate-50/70 cursor-pointer"
+                    >
+                      {item.preview}
+                      <span className="flex-1 text-sm font-medium text-slate-800">{item.label}</span>
+                      <ChevronRight className="size-4 text-slate-400" />
+                    </button>
+                  ))}
+                </div>
+              )}
 
-                  <div className="space-y-2.5">
-                    <p className="text-xs font-semibold text-slate-500">Customize</p>
-                    {(
-                      [
-                        ['wallpaper', 'Wallpaper', 'Solid Fill', '■'],
-                        [
-                          'buttons',
-                          'Buttons',
-                          data.buttonVariant.charAt(0).toUpperCase() + data.buttonVariant.slice(1),
-                          '●',
-                        ],
-                        ['text', 'Text', data.fontFamily, 'Aa'],
-                        ['colors', 'Colors', '', '▮'],
-                        ['stickers', 'Stickers', 'Decorate your page', '⌇'],
-                        ['footer', 'Footer', data.showFooterBadge ? 'Visible' : 'Hidden', '✣'],
-                      ] as [DesignPanel, string, string, string][]
-                    ).map(([panel, label, detail, mark]) => (
+              {designPanel === 'theme' && (
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-2.5">
+                    Preset Tema Solid
+                  </label>
+                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+                    {[
+                      { name: 'Clean Sky', wall: '#FFFFFF', btn: '#0EA5E9', btnText: '#FFFFFF', variant: 'solid' as ButtonVariant },
+                      { name: 'Sky Cloud', wall: '#F0F9FF', btn: '#0284C7', btnText: '#FFFFFF', variant: 'solid' as ButtonVariant },
+                      { name: 'Midnight Ink', wall: '#0F172A', btn: '#38BDF8', btnText: '#0F172A', variant: 'solid' as ButtonVariant },
+                      { name: 'Deep Slate', wall: '#434B72', btn: '#FFFFFF', btnText: '#0F172A', variant: 'solid' as ButtonVariant },
+                      { name: 'Soft Sand', wall: '#F5DFC6', btn: '#1C1917', btnText: '#FFFFFF', variant: 'solid' as ButtonVariant },
+                      { name: 'Outline Minimal', wall: '#FFFFFF', btn: '#0F172A', btnText: '#0F172A', variant: 'outline' as ButtonVariant },
+                    ].map((preset) => (
                       <button
-                        key={panel}
+                        key={preset.name}
                         type="button"
-                        onClick={() => setDesignPanel(panel)}
-                        className="flex w-full items-center gap-3.5 rounded-2xl border border-slate-200 px-4 py-3.5 text-left transition-colors hover:border-slate-300"
+                        onClick={() =>
+                          updateDataWithHistory((prev) => ({
+                            ...prev,
+                            wallpaperColor: preset.wall,
+                            buttonColor: preset.btn,
+                            buttonTextColor: preset.btnText,
+                            buttonVariant: preset.variant,
+                          }))
+                        }
+                        className="p-3 rounded-2xl border border-slate-200 hover:border-sky-400 text-left transition-all cursor-pointer"
                       >
-                        <span
-                          className={`grid size-11 shrink-0 place-items-center rounded-xl border text-base ${panel === 'wallpaper'
-                            ? 'border-slate-300'
-                            : panel === 'buttons'
-                              ? 'border-slate-200'
-                              : 'border-slate-200 bg-slate-50 text-slate-700'
-                            }`}
-                          style={
-                            panel === 'wallpaper'
-                              ? { backgroundColor: data.wallpaperColor }
-                              : panel === 'buttons'
-                                ? {
-                                  backgroundColor: data.buttonColor,
-                                  color: data.buttonTextColor,
-                                }
-                                : undefined
-                          }
+                        <div
+                          style={{ backgroundColor: preset.wall }}
+                          className="w-full h-16 rounded-xl border border-slate-200/80 p-2.5 flex flex-col justify-end gap-1.5"
                         >
-                          {mark}
+                          <div
+                            style={{
+                              backgroundColor: preset.variant === 'outline' ? 'transparent' : preset.btn,
+                              borderColor: preset.btn,
+                            }}
+                            className="h-2.5 w-full rounded-full border"
+                          />
+                          <div
+                            style={{
+                              backgroundColor: preset.variant === 'outline' ? 'transparent' : preset.btn,
+                              borderColor: preset.btn,
+                            }}
+                            className="h-2.5 w-3/4 rounded-full border"
+                          />
+                        </div>
+                        <span className="block text-xs font-semibold text-slate-800 mt-2">
+                          {preset.name}
                         </span>
-                        <span className="flex-1 text-sm font-semibold text-slate-800">{label}</span>
-                        {detail && <span className="text-xs text-slate-400">{detail}</span>}
-                        <ChevronRight className="size-4 text-slate-400" />
                       </button>
                     ))}
                   </div>
                 </div>
               )}
 
-              {designPanel === 'theme' && (
-                <div className="space-y-4">
-                  <p className="text-xs leading-5 text-slate-500">
-                    Pilih preset tema untuk menerapkan kombinasi latar, tombol, dan tipografi
-                    sekaligus.
-                  </p>
-                  {[
-                    {
-                      name: 'Sky',
-                      wallpaper: '#F0F9FF',
-                      button: '#0EA5E9',
-                      buttonText: '#FFFFFF',
-                      titleText: '#0F172A',
-                      font: 'DM Sans' as FontChoice,
-                    },
-                    {
-                      name: 'Midnight',
-                      wallpaper: '#0F172A',
-                      button: '#38BDF8',
-                      buttonText: '#0F172A',
-                      titleText: '#FFFFFF',
-                      font: 'Plus Jakarta Sans' as FontChoice,
-                    },
-                    {
-                      name: 'Sand',
-                      wallpaper: '#F5DFC6',
-                      button: '#433A31',
-                      buttonText: '#FFFFFF',
-                      titleText: '#1C1917',
-                      font: 'Inter' as FontChoice,
-                    },
-                    {
-                      name: 'Blush',
-                      wallpaper: '#F5D5EA',
-                      button: '#18181B',
-                      buttonText: '#FFFFFF',
-                      titleText: '#18181B',
-                      font: 'DM Sans' as FontChoice,
-                    },
-                  ].map((preset) => (
-                    <button
-                      key={preset.name}
-                      type="button"
-                      onClick={() =>
-                        updateDataWithHistory((prev) => ({
-                          ...prev,
-                          wallpaperColor: preset.wallpaper,
-                          buttonColor: preset.button,
-                          buttonTextColor: preset.buttonText,
-                          titleColor: preset.titleText,
-                          fontFamily: preset.font,
-                        }))
-                      }
-                      className="flex w-full items-center gap-4 rounded-2xl border border-slate-200 p-4 text-left hover:border-sky-400"
-                    >
-                      <span
-                        className="flex h-16 w-12 shrink-0 flex-col items-center justify-center gap-1 rounded-xl border border-slate-200 p-2"
-                        style={{ backgroundColor: preset.wallpaper }}
-                      >
-                        <span
-                          className="h-2 w-full rounded-full"
-                          style={{ backgroundColor: preset.button }}
-                        />
-                        <span
-                          className="h-2 w-full rounded-full"
-                          style={{ backgroundColor: preset.button }}
-                        />
-                      </span>
-                      <div className="flex-1">
-                        <p className="text-sm font-bold">{preset.name}</p>
-                        <p className="text-xs text-slate-500">{preset.font}</p>
-                      </div>
-                    </button>
-                  ))}
-                </div>
-              )}
-
               {designPanel === 'wallpaper' && (
                 <div>
-                  <span className="text-xs font-semibold text-slate-700 block mb-3">
-                    Wallpaper Color (Solid Fill)
-                  </span>
+                  <label className="block text-xs font-semibold text-slate-700 mb-2.5">
+                    Wallpaper Solid Color
+                  </label>
                   <div className="flex flex-wrap items-center gap-3">
                     {WALLPAPER_SWATCHES.map((swatch) => {
                       const active = data.wallpaperColor.toUpperCase() === swatch.hex;
@@ -6331,29 +6563,25 @@ export default function BioLinkApp() {
                           key={swatch.hex}
                           type="button"
                           onClick={() =>
-                            updateDataWithHistory((prev) => ({
-                              ...prev,
-                              wallpaperColor: swatch.hex,
-                            }))
+                            updateDataWithHistory((prev) => ({ ...prev, wallpaperColor: swatch.hex }))
                           }
                           style={{ backgroundColor: swatch.hex }}
-                          title={swatch.name}
-                          className={`w-10 h-10 rounded-full border transition-transform flex items-center justify-center cursor-pointer ${active
+                          className={`w-9 h-9 rounded-full border flex items-center justify-center cursor-pointer transition-transform ${active
                             ? 'ring-2 ring-offset-2 ring-sky-500 scale-105 border-slate-300'
                             : 'border-slate-300 hover:scale-105'
                             }`}
+                          title={swatch.name}
                         >
                           {active && (
                             <Check
-                              className={`w-4 h-4 ${swatch.darkText ? 'text-slate-900' : 'text-white'
-                                }`}
+                              className={`w-4 h-4 ${swatch.darkText ? 'text-slate-900' : 'text-white'}`}
                             />
                           )}
                         </button>
                       );
                     })}
-                    <label className="w-10 h-10 rounded-full border border-slate-300 bg-slate-50 hover:bg-slate-100 flex items-center justify-center cursor-pointer relative overflow-hidden">
-                      <Palette className="w-4 h-4 text-slate-600" />
+                    <label className="w-9 h-9 rounded-full bg-slate-100 border border-slate-300 flex items-center justify-center text-slate-700 hover:bg-slate-200 cursor-pointer relative overflow-hidden">
+                      <Palette className="w-4 h-4" />
                       <input
                         type="color"
                         value={data.wallpaperColor}
@@ -6363,7 +6591,7 @@ export default function BioLinkApp() {
                             wallpaperColor: e.target.value,
                           }))
                         }
-                        className="opacity-0 absolute inset-0 cursor-pointer"
+                        className="opacity-0 absolute inset-0 w-full h-full cursor-pointer"
                       />
                     </label>
                   </div>
@@ -6371,46 +6599,39 @@ export default function BioLinkApp() {
               )}
 
               {designPanel === 'buttons' && (
-                <div className="space-y-6">
+                <div className="space-y-4">
                   <div>
-                    <span className="text-xs font-semibold text-slate-700 block mb-3">
-                      Button Style
-                    </span>
-                    <div className="grid grid-cols-3 gap-3">
+                    <label className="block text-xs font-semibold text-slate-700 mb-2.5">
+                      Gaya Tombol
+                    </label>
+                    <div className="grid grid-cols-3 gap-2.5">
                       {(
                         [
                           { id: 'solid', label: 'Solid Fill' },
                           { id: 'outline', label: 'Outline' },
                           { id: 'soft', label: 'Soft Tint' },
                         ] as { id: ButtonVariant; label: string }[]
-                      ).map((styleItem) => {
-                        const selected = data.buttonVariant === styleItem.id;
-                        return (
-                          <button
-                            key={styleItem.id}
-                            type="button"
-                            onClick={() =>
-                              updateDataWithHistory((prev) => ({
-                                ...prev,
-                                buttonVariant: styleItem.id,
-                              }))
-                            }
-                            className={`py-3 px-4 rounded-2xl border text-xs font-semibold transition-all cursor-pointer ${selected
-                              ? 'border-sky-500 bg-sky-50 text-sky-700'
-                              : 'border-slate-200 bg-white text-slate-700 hover:border-slate-300'
-                              }`}
-                          >
-                            {styleItem.label}
-                          </button>
-                        );
-                      })}
+                      ).map((v) => (
+                        <button
+                          key={v.id}
+                          type="button"
+                          onClick={() =>
+                            updateDataWithHistory((prev) => ({ ...prev, buttonVariant: v.id }))
+                          }
+                          className={`py-2.5 rounded-xl border text-xs font-semibold transition-all cursor-pointer ${data.buttonVariant === v.id
+                            ? 'border-sky-500 bg-sky-50 text-sky-700'
+                            : 'border-slate-200 text-slate-600 hover:border-slate-300'
+                            }`}
+                        >
+                          {v.label}
+                        </button>
+                      ))}
                     </div>
                   </div>
-
                   <div>
-                    <span className="text-xs font-semibold text-slate-700 block mb-3">
-                      Button Color
-                    </span>
+                    <label className="block text-xs font-semibold text-slate-700 mb-2.5">
+                      Warna Tombol
+                    </label>
                     <div className="flex flex-wrap items-center gap-3">
                       {BUTTON_SWATCHES.map((swatch) => {
                         const active = data.buttonColor.toUpperCase() === swatch.bg;
@@ -6426,20 +6647,18 @@ export default function BioLinkApp() {
                               }))
                             }
                             style={{ backgroundColor: swatch.bg }}
-                            title={swatch.name}
-                            className={`w-10 h-10 rounded-full border transition-transform flex items-center justify-center cursor-pointer ${active
+                            className={`w-9 h-9 rounded-full border flex items-center justify-center cursor-pointer transition-transform ${active
                               ? 'ring-2 ring-offset-2 ring-sky-500 scale-105 border-slate-300'
                               : 'border-slate-300 hover:scale-105'
                               }`}
+                            title={swatch.name}
                           >
-                            {active && (
-                              <Check style={{ color: swatch.text }} className="w-4 h-4" />
-                            )}
+                            {active && <Check style={{ color: swatch.text }} className="w-4 h-4" />}
                           </button>
                         );
                       })}
-                      <label className="w-10 h-10 rounded-full border border-slate-300 bg-slate-50 hover:bg-slate-100 flex items-center justify-center cursor-pointer relative overflow-hidden">
-                        <Palette className="w-4 h-4 text-slate-600" />
+                      <label className="w-9 h-9 rounded-full bg-slate-100 border border-slate-300 flex items-center justify-center text-slate-700 hover:bg-slate-200 cursor-pointer relative overflow-hidden">
+                        <Palette className="w-4 h-4" />
                         <input
                           type="color"
                           value={data.buttonColor}
@@ -6450,7 +6669,7 @@ export default function BioLinkApp() {
                               buttonTextColor: isColorLight(e.target.value) ? '#0F172A' : '#FFFFFF',
                             }))
                           }
-                          className="opacity-0 absolute inset-0 cursor-pointer"
+                          className="opacity-0 absolute inset-0 w-full h-full cursor-pointer"
                         />
                       </label>
                     </div>
@@ -6459,86 +6678,90 @@ export default function BioLinkApp() {
               )}
 
               {designPanel === 'text' && (
-                <div>
-                  <span className="text-xs font-semibold text-slate-700 block mb-3">
-                    Typography
-                  </span>
-                  <div className="grid grid-cols-2 gap-3">
-                    {(['DM Sans', 'Inter', 'Plus Jakarta Sans', 'JetBrains Mono'] as FontChoice[]).map(
-                      (font) => {
-                        const selected = data.fontFamily === font;
-                        return (
+                <div className="space-y-4">
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-2.5">
+                      Tipografi
+                    </label>
+                    <div className="grid grid-cols-2 gap-2.5">
+                      {(['DM Sans', 'Inter', 'Plus Jakarta Sans', 'JetBrains Mono'] as FontChoice[]).map(
+                        (font) => (
                           <button
                             key={font}
                             type="button"
                             onClick={() =>
                               updateDataWithHistory((prev) => ({ ...prev, fontFamily: font }))
                             }
-                            className={`p-3.5 rounded-2xl border text-left transition-all cursor-pointer ${selected
-                              ? 'border-sky-500 bg-sky-50/60 text-sky-700'
-                              : 'border-slate-200 bg-white text-slate-700 hover:border-slate-300'
+                            className={`py-2.5 px-3 rounded-xl border text-xs font-semibold text-left transition-all cursor-pointer ${data.fontFamily === font
+                              ? 'border-sky-500 bg-sky-50 text-sky-700'
+                              : 'border-slate-200 text-slate-700 hover:border-slate-300'
                               }`}
                           >
-                            <p className="text-sm font-bold">AaBbCc</p>
-                            <p className="text-[11px] text-slate-500 mt-0.5">{font}</p>
+                            {font}
                           </button>
-                        );
-                      }
-                    )}
+                        )
+                      )}
+                    </div>
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-2">
+                      Warna Judul
+                    </label>
+                    <div className="flex items-center gap-2.5">
+                      {['#0F172A', '#FFFFFF', '#0369A1', '#7C3AED', '#E11D48'].map((hex) => (
+                        <button
+                          key={hex}
+                          type="button"
+                          onClick={() =>
+                            updateDataWithHistory((prev) => ({ ...prev, titleColor: hex }))
+                          }
+                          style={{ backgroundColor: hex }}
+                          className={`size-8 rounded-full border ${data.titleColor === hex
+                            ? 'ring-2 ring-offset-2 ring-sky-500 border-slate-400'
+                            : 'border-slate-300'
+                            }`}
+                        />
+                      ))}
+                      <input
+                        type="color"
+                        value={data.titleColor}
+                        onChange={(e) =>
+                          updateDataWithHistory((prev) => ({ ...prev, titleColor: e.target.value }))
+                        }
+                        className="size-8 cursor-pointer rounded-full border border-slate-300 bg-transparent p-0"
+                        title="Pilih warna judul"
+                      />
+                    </div>
                   </div>
                 </div>
               )}
 
               {designPanel === 'colors' && (
                 <div className="space-y-4">
-                  <div className="flex items-center justify-between rounded-2xl border border-slate-200 p-4">
-                    <div>
-                      <p className="text-xs font-semibold">Title color</p>
-                      <p className="text-[11px] text-slate-400">{data.titleColor}</p>
-                    </div>
-                    <input
-                      type="color"
-                      value={data.titleColor}
-                      onChange={(e) =>
-                        updateDataWithHistory((prev) => ({ ...prev, titleColor: e.target.value }))
-                      }
-                      className="size-10 cursor-pointer rounded-xl border border-slate-200 bg-transparent"
-                    />
-                  </div>
-                  <div className="flex items-center justify-between rounded-2xl border border-slate-200 p-4">
-                    <div>
-                      <p className="text-xs font-semibold">Wallpaper color</p>
-                      <p className="text-[11px] text-slate-400">{data.wallpaperColor}</p>
-                    </div>
-                    <input
-                      type="color"
-                      value={data.wallpaperColor}
-                      onChange={(e) =>
-                        updateDataWithHistory((prev) => ({
-                          ...prev,
-                          wallpaperColor: e.target.value,
-                        }))
-                      }
-                      className="size-10 cursor-pointer rounded-xl border border-slate-200 bg-transparent"
-                    />
-                  </div>
-                  <div className="flex items-center justify-between rounded-2xl border border-slate-200 p-4">
-                    <div>
-                      <p className="text-xs font-semibold">Button fill</p>
-                      <p className="text-[11px] text-slate-400">{data.buttonColor}</p>
-                    </div>
-                    <input
-                      type="color"
-                      value={data.buttonColor}
-                      onChange={(e) =>
-                        updateDataWithHistory((prev) => ({
-                          ...prev,
-                          buttonColor: e.target.value,
-                          buttonTextColor: isColorLight(e.target.value) ? '#0F172A' : '#FFFFFF',
-                        }))
-                      }
-                      className="size-10 cursor-pointer rounded-xl border border-slate-200 bg-transparent"
-                    />
+                  <label className="block text-xs font-semibold text-slate-700">
+                    Palet Warna Cepat
+                  </label>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    {BUTTON_SWATCHES.map((swatch) => (
+                      <button
+                        key={swatch.bg}
+                        type="button"
+                        onClick={() =>
+                          updateDataWithHistory((prev) => ({
+                            ...prev,
+                            buttonColor: swatch.bg,
+                            buttonTextColor: swatch.text,
+                          }))
+                        }
+                        className="flex items-center gap-3 rounded-xl border border-slate-200 p-2.5 text-left hover:border-sky-400"
+                      >
+                        <span
+                          className="size-8 rounded-lg border border-slate-200"
+                          style={{ backgroundColor: swatch.bg }}
+                        />
+                        <span className="text-xs font-semibold text-slate-700">{swatch.name}</span>
+                      </button>
+                    ))}
                   </div>
                 </div>
               )}
@@ -6546,14 +6769,16 @@ export default function BioLinkApp() {
               {designPanel === 'stickers' && (
                 <div className="space-y-4">
                   <div className="flex items-center justify-between gap-3">
-                    <p className="text-xs text-slate-500">
-                      Pilih sticker atau unggah gambar, lalu geser langsung di preview untuk
-                      mengatur posisinya.
-                    </p>
+                    <div>
+                      <p className="text-xs font-semibold text-slate-800">Stickers</p>
+                      <p className="text-[11px] text-slate-500">
+                        Klik sticker untuk menambahkan, lalu geser langsung pada preview HP.
+                      </p>
+                    </div>
                     <button
                       type="button"
                       onClick={() => stickerInputRef.current?.click()}
-                      className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700"
+                      className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:border-sky-400"
                     >
                       <Upload className="size-3.5" /> Upload
                     </button>
@@ -6566,58 +6791,77 @@ export default function BioLinkApp() {
                     />
                   </div>
                   <div className="grid grid-cols-5 gap-2.5">
-                    {OPEN_STICKERS.map((sticker, index) => {
-                      const active = data.stickers.some((item) => item.src === sticker);
-                      return (
-                        <button
-                          key={sticker}
-                          type="button"
-                          onClick={() =>
-                            updateDataWithHistory((prev) => ({
-                              ...prev,
-                              stickers: active
-                                ? prev.stickers.filter((item) => item.src !== sticker)
-                                : [
-                                  ...prev.stickers,
-                                  {
-                                    src: sticker,
-                                    x: prev.stickers.length % 2 === 0 ? 12 : 82,
-                                    y: 16 + (prev.stickers.length % 4) * 16,
-                                    scale: 1,
-                                  },
-                                ].slice(-8),
-                            }))
-                          }
-                          className={`grid h-14 place-items-center rounded-2xl border p-2 ${active ? 'border-sky-500 bg-sky-50' : 'border-slate-200'
-                            }`}
-                          title={`OpenSticker ${index + 1}`}
-                        >
-                          <img src={sticker} alt="" className="size-9 object-contain" />
-                        </button>
-                      );
-                    })}
+                    {OPEN_STICKERS.map((stickerUrl, index) => (
+                      <button
+                        key={stickerUrl}
+                        type="button"
+                        onClick={() =>
+                          updateDataWithHistory((prev) => ({
+                            ...prev,
+                            stickers: [
+                              ...prev.stickers,
+                              {
+                                src: stickerUrl,
+                                x: index % 2 === 0 ? 15 : 82,
+                                y: 18 + (prev.stickers.length % 5) * 14,
+                                scale: 1,
+                              },
+                            ].slice(-8),
+                          }))
+                        }
+                        className="grid h-16 place-items-center rounded-2xl border border-slate-200 bg-slate-50/70 p-2.5 transition-colors hover:border-sky-400 hover:bg-sky-50/40"
+                      >
+                        <img
+                          src={stickerUrl}
+                          alt={`Sticker ${index + 1}`}
+                          className="size-10 object-contain"
+                          loading="lazy"
+                        />
+                      </button>
+                    ))}
                   </div>
                   {data.stickers.length > 0 && (
-                    <div className="space-y-2 rounded-2xl border border-slate-200 p-3">
-                      <p className="text-xs font-semibold text-slate-700">Sticker aktif</p>
+                    <div className="space-y-2">
+                      <div className="flex items-center justify-between">
+                        <p className="text-[11px] font-semibold text-slate-500">
+                          Terpasang ({data.stickers.length})
+                        </p>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            updateDataWithHistory((prev) => ({ ...prev, stickers: [] }))
+                          }
+                          className="text-xs font-semibold text-rose-500 hover:underline"
+                        >
+                          Hapus semua
+                        </button>
+                      </div>
                       <div className="flex flex-wrap gap-2">
                         {data.stickers.map((sticker, index) => (
-                          <button
+                          <div
                             key={`${sticker.src}-${index}`}
-                            type="button"
-                            onClick={() =>
-                              updateDataWithHistory((prev) => ({
-                                ...prev,
-                                stickers: prev.stickers.filter((_, i) => i !== index),
-                              }))
-                            }
-                            className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 px-3 py-1.5 text-xs text-slate-700 hover:border-rose-300 hover:text-rose-600"
-                            title="Hapus sticker"
+                            className="flex items-center gap-2 rounded-full border border-slate-200 bg-slate-50 py-1 pl-2 pr-1.5"
                           >
-                            <img src={sticker.src} alt="" className="size-4 object-contain" />
-                            <span>#{index + 1}</span>
-                            <X className="size-3" />
-                          </button>
+                            {sticker.src.startsWith('data:image/') || sticker.src.startsWith('http') ? (
+                              <img src={sticker.src} alt="" className="size-5 object-contain" />
+                            ) : (
+                              <span className="text-sm">{sticker.src}</span>
+                            )}
+                            <span className="text-[11px] text-slate-600">#{index + 1}</span>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                updateDataWithHistory((prev) => ({
+                                  ...prev,
+                                  stickers: prev.stickers.filter((_, i) => i !== index),
+                                }))
+                              }
+                              className="grid size-5 place-items-center rounded-full text-slate-400 hover:bg-rose-50 hover:text-rose-500"
+                              title="Hapus sticker"
+                            >
+                              <X className="size-3" />
+                            </button>
+                          </div>
                         ))}
                       </div>
                     </div>
@@ -6628,9 +6872,9 @@ export default function BioLinkApp() {
               {designPanel === 'footer' && (
                 <div className="flex items-center justify-between rounded-2xl border border-slate-200 p-4">
                   <div>
-                    <p className="text-xs font-semibold">Show footer badge</p>
-                    <p className="text-[11px] text-slate-400">
-                      Displays Join @{accountUsername || 'user'} on BioLink
+                    <p className="text-xs font-semibold text-slate-800">BioLink footer badge</p>
+                    <p className="text-[11px] text-slate-500 mt-0.5">
+                      Tampilkan badge BioLink di bagian bawah halaman.
                     </p>
                   </div>
                   <button
@@ -6641,11 +6885,11 @@ export default function BioLinkApp() {
                         showFooterBadge: !prev.showFooterBadge,
                       }))
                     }
-                    className={`h-6 w-11 rounded-full p-0.5 ${data.showFooterBadge ? 'bg-sky-500' : 'bg-slate-200'
+                    className={`w-11 h-6 rounded-full p-0.5 transition-colors cursor-pointer ${data.showFooterBadge ? 'bg-sky-500' : 'bg-slate-200'
                       }`}
                   >
-                    <span
-                      className={`block size-5 rounded-full bg-white transition-transform ${data.showFooterBadge ? 'translate-x-5' : ''
+                    <div
+                      className={`w-5 h-5 rounded-full bg-white transition-transform ${data.showFooterBadge ? 'translate-x-5' : 'translate-x-0'
                         }`}
                     />
                   </button>
@@ -6655,9 +6899,9 @@ export default function BioLinkApp() {
           )}
         </section>
 
-        {/* RIGHT FLOATING LIVE PREVIEW */}
+        {/* RIGHT LIVE PHONE PREVIEW PANE */}
         <aside
-          className={`flex-1 flex flex-col items-center justify-center py-4 ${mobileDashMode === 'editor' ? 'hidden lg:flex' : 'flex'
+          className={`flex-1 flex flex-col items-center justify-center py-2 ${mobileDashMode === 'editor' ? 'hidden lg:flex' : 'flex'
             }`}
         >
           <LivePhoneMockup
@@ -6669,38 +6913,26 @@ export default function BioLinkApp() {
             onStickerMove={(index, x, y) =>
               setData((prev) => ({
                 ...prev,
-                stickers: prev.stickers.map((item, i) =>
-                  i === index ? { ...item, x: Math.round(x), y: Math.round(y) } : item
+                stickers: prev.stickers.map((item, idx) =>
+                  idx === index ? { ...item, x, y } : item
                 ),
               }))
             }
             onStickerScale={(index, scale) =>
               setData((prev) => ({
                 ...prev,
-                stickers: prev.stickers.map((item, i) =>
-                  i === index ? { ...item, scale: Number(scale.toFixed(2)) } : item
+                stickers: prev.stickers.map((item, idx) =>
+                  idx === index ? { ...item, scale } : item
                 ),
               }))
             }
             onStickerDelete={(index) =>
               updateDataWithHistory((prev) => ({
                 ...prev,
-                stickers: prev.stickers.filter((_, i) => i !== index),
+                stickers: prev.stickers.filter((_, idx) => idx !== index),
               }))
             }
           />
-
-          <a
-            href={getPublicProfileUrl(accountUsername, data.name || 'main')}
-            target="_blank"
-            rel="noreferrer"
-            className="mt-4 inline-flex items-center gap-1.5 text-xs font-medium text-slate-500 hover:text-sky-600 transition-colors"
-          >
-            <span>
-              {APP_URL.replace(/^https?:\/\//, '')}/{accountUsername}/{data.name}
-            </span>
-            <ExternalLink className="w-3.5 h-3.5" />
-          </a>
         </aside>
       </div>
 
@@ -6709,13 +6941,13 @@ export default function BioLinkApp() {
         <div className="fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-2xs flex items-center justify-center p-4">
           <div className="bg-white border border-slate-200 rounded-3xl p-6 max-w-md w-full shadow-xl space-y-5">
             <div className="flex items-center justify-between">
-              <h3 className="text-base font-bold text-slate-900">
-                {editingLink
-                  ? modalItemType === 'group'
-                    ? 'Edit Kelompok Link'
-                    : 'Edit Link'
-                  : modalItemType === 'group'
-                    ? 'Tambah Kelompok Link'
+              <h3 className="text-lg font-bold text-slate-900">
+                {modalItemType === 'group'
+                  ? editingLink
+                    ? 'Edit Kelompok'
+                    : 'Tambah Kelompok Baru'
+                  : editingLink
+                    ? 'Edit Link'
                     : 'Tambah Link Baru'}
               </h3>
               <button
@@ -6728,33 +6960,6 @@ export default function BioLinkApp() {
             </div>
 
             <form onSubmit={handleSaveModalLink} className="space-y-4">
-              {!editingLink && (
-                <div className="grid grid-cols-2 rounded-2xl bg-slate-100 p-1">
-                  <button
-                    type="button"
-                    onClick={() => setModalItemType('link')}
-                    className={`rounded-xl py-2 text-xs font-semibold transition-colors ${
-                      modalItemType === 'link'
-                        ? 'bg-white text-slate-900 shadow-2xs'
-                        : 'text-slate-500'
-                    }`}
-                  >
-                    Tautan
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setModalItemType('group')}
-                    className={`rounded-xl py-2 text-xs font-semibold transition-colors ${
-                      modalItemType === 'group'
-                        ? 'bg-white text-slate-900 shadow-2xs'
-                        : 'text-slate-500'
-                    }`}
-                  >
-                    Kelompok Link
-                  </button>
-                </div>
-              )}
-
               <div>
                 <label className="block text-xs font-semibold text-slate-700 mb-1.5">
                   {modalItemType === 'group' ? 'Nama Kelompok' : 'Judul Link'}
@@ -6764,11 +6969,7 @@ export default function BioLinkApp() {
                   required
                   value={modalTitle}
                   onChange={(e) => setModalTitle(e.target.value)}
-                  placeholder={
-                    modalItemType === 'group'
-                      ? 'Misal: Produk Digital, Sosial Media'
-                      : 'Misal: Portfolio Website'
-                  }
+                  placeholder={modalItemType === 'group' ? 'Contoh: Portofolio & Proyek' : 'Contoh: Website Portfolio'}
                   className="w-full bg-slate-50 border border-slate-200 rounded-2xl px-4 py-3 text-sm text-slate-900 focus:outline-none focus:bg-white focus:border-sky-500"
                 />
               </div>
@@ -6777,7 +6978,7 @@ export default function BioLinkApp() {
                 <>
                   <div>
                     <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-                      URL Tujuan
+                      Destination URL
                     </label>
                     <input
                       type="text"
@@ -6792,14 +6993,14 @@ export default function BioLinkApp() {
                   {linkGroups.length > 0 && (
                     <div>
                       <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-                        Kelompok (Opsional)
+                        Kelompok (opsional)
                       </label>
                       <select
                         value={modalGroupId}
                         onChange={(e) => setModalGroupId(e.target.value)}
                         className="w-full bg-slate-50 border border-slate-200 rounded-2xl px-4 py-3 text-sm text-slate-900 focus:outline-none focus:bg-white focus:border-sky-500"
                       >
-                        <option value="">Tanpa kelompok</option>
+                        <option value="">Tampilkan langsung</option>
                         {linkGroups.map((group) => (
                           <option key={group.id} value={group.id}>
                             {group.title}
@@ -6808,63 +7009,21 @@ export default function BioLinkApp() {
                       </select>
                     </div>
                   )}
-
-                  <div>
-                    <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-                      Custom Preview Web URL (Opsional)
-                    </label>
-                    <input
-                      type="text"
-                      value={modalThumbnailUrl}
-                      onChange={(e) => setModalThumbnailUrl(e.target.value)}
-                      placeholder="Kosongkan untuk screenshot halaman otomatis"
-                      className="w-full bg-slate-50 border border-slate-200 rounded-2xl px-4 py-3 text-sm text-slate-900 focus:outline-none focus:bg-white focus:border-sky-500"
-                    />
-                  </div>
                 </>
               )}
 
               <div>
-                <div className="flex items-center justify-between mb-1.5">
+                <div className="mb-1.5 flex items-center justify-between">
                   <label className="block text-xs font-semibold text-slate-700">
-                    Icon Tombol (Opsional)
+                    Icon (opsional)
                   </label>
-                  {modalIconUrl && (
-                    <button
-                      type="button"
-                      onClick={() => setModalIconUrl('')}
-                      className="text-[11px] font-semibold text-rose-500 hover:underline cursor-pointer"
-                    >
-                      Reset default
-                    </button>
-                  )}
-                </div>
-
-                <div className="grid grid-cols-5 gap-1.5 mb-2.5 p-2 rounded-2xl bg-slate-50 border border-slate-200">
-                  {Object.entries(LINK_LUCIDE_ICONS).map(([key, item]) => {
-                    const IconComp = item.icon;
-                    const value = `lucide:${key}`;
-                    const selected = modalIconUrl === value;
-                    return (
-                      <button
-                        key={key}
-                        type="button"
-                        onClick={() => setModalIconUrl(value)}
-                        title={item.label}
-                        className={`flex flex-col items-center justify-center gap-1 py-2 rounded-xl border text-[10px] font-medium transition-all cursor-pointer ${
-                          selected
-                            ? 'bg-sky-500 text-white border-sky-500 shadow-2xs'
-                            : 'bg-white text-slate-600 border-slate-200 hover:border-sky-400 hover:text-sky-600'
-                        }`}
-                      >
-                        <IconComp className="w-4 h-4" />
-                        <span className="truncate max-w-[46px]">{item.label}</span>
-                      </button>
-                    );
-                  })}
-                </div>
-
-                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => linkIconInputRef.current?.click()}
+                    className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2.5 py-1 text-[11px] font-semibold text-slate-700 hover:bg-slate-200 cursor-pointer"
+                  >
+                    <Upload className="w-3 h-3" /> Upload icon
+                  </button>
                   <input
                     ref={linkIconInputRef}
                     type="file"
@@ -6872,28 +7031,55 @@ export default function BioLinkApp() {
                     onChange={handleLinkIconUpload}
                     className="hidden"
                   />
-                  <button
-                    type="button"
-                    onClick={() => linkIconInputRef.current?.click()}
-                    className="shrink-0 inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-2xl bg-slate-100 hover:bg-slate-200 text-xs font-semibold text-slate-700 transition-colors cursor-pointer"
-                  >
-                    <Upload className="w-3.5 h-3.5" />
-                    Upload Icon
-                  </button>
-                  <input
-                    type="text"
-                    value={modalIconUrl.startsWith('data:') || modalIconUrl.startsWith('lucide:') ? '' : modalIconUrl}
-                    onChange={(e) => setModalIconUrl(e.target.value)}
-                    placeholder={
-                      modalIconUrl.startsWith('data:')
-                        ? 'Icon upload custom aktif'
-                        : modalIconUrl.startsWith('lucide:')
-                          ? `Icon: ${LINK_LUCIDE_ICONS[modalIconUrl.replace('lucide:', '')]?.label || 'Custom'}`
-                          : 'Atau tempel URL icon...'
-                    }
-                    className="w-full bg-slate-50 border border-slate-200 rounded-2xl px-3.5 py-2.5 text-xs text-slate-900 focus:outline-none focus:bg-white focus:border-sky-500"
-                  />
                 </div>
+                <div className="grid grid-cols-5 gap-1.5">
+                  {Object.entries(LINK_LUCIDE_ICONS).map(([key, item]) => {
+                    const IconComponent = item.icon;
+                    const token = `lucide:${key}`;
+                    const selected = modalIconUrl.trim() === token;
+                    return (
+                      <button
+                        key={key}
+                        type="button"
+                        onClick={() => setModalIconUrl(selected ? '' : token)}
+                        title={item.label}
+                        className={`h-9 rounded-xl border flex items-center justify-center transition-colors cursor-pointer ${
+                          selected
+                            ? 'border-sky-500 bg-sky-50 text-sky-600'
+                            : 'border-slate-200 bg-slate-50 text-slate-600 hover:bg-white hover:border-slate-300'
+                        }`}
+                      >
+                        <IconComponent className="w-4 h-4" />
+                      </button>
+                    );
+                  })}
+                </div>
+                {modalIconUrl && (
+                  <div className="mt-2 flex items-center justify-between rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5">
+                    <div className="flex items-center gap-2 text-xs text-slate-700">
+                      {modalIconUrl.startsWith('lucide:') ? (
+                        <>
+                          {renderLinkIcon({ id: '', title: '', url: '', active: true, clicks: 0, iconUrl: modalIconUrl }, 'w-4 h-4 text-sky-600')}
+                          <span>
+                            {LINK_LUCIDE_ICONS[modalIconUrl.replace('lucide:', '')]?.label || 'Icon'}
+                          </span>
+                        </>
+                      ) : (
+                        <>
+                          <img src={modalIconUrl} alt="" className="w-5 h-5 rounded object-cover" />
+                          <span>Icon kustom</span>
+                        </>
+                      )}
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setModalIconUrl('')}
+                      className="text-[11px] font-semibold text-rose-500 hover:underline cursor-pointer"
+                    >
+                      Hapus
+                    </button>
+                  </div>
+                )}
               </div>
 
               <div className="flex gap-2.5 pt-2">
@@ -6908,7 +7094,7 @@ export default function BioLinkApp() {
                   type="submit"
                   className="flex-1 py-3 rounded-full bg-sky-500 hover:bg-sky-600 text-white text-xs font-semibold cursor-pointer"
                 >
-                  Simpan Link
+                  Simpan
                 </button>
               </div>
             </form>
@@ -6916,7 +7102,52 @@ export default function BioLinkApp() {
         </div>
       )}
 
-      {/* MODAL: SHARE SINGLE LINK */}
+      {/* MODAL: QR CODE & SHARE */}
+      {showShareModal && (
+        <div
+          onClick={() => setShowShareModal(false)}
+          className="fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-2xs flex items-center justify-center p-4"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="bg-white border border-slate-200 rounded-3xl p-6 max-w-sm w-full shadow-xl text-center space-y-5"
+          >
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-semibold text-slate-500">Share BioLink</span>
+              <button
+                type="button"
+                onClick={() => setShowShareModal(false)}
+                className="p-1.5 rounded-full text-slate-400 hover:bg-slate-100 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div>
+              <h3 className="text-lg font-bold text-slate-900">
+                {data.displayName || data.name}
+              </h3>
+              <p className="text-xs text-slate-500 mt-0.5">
+                {APP_URL.replace(/^https?:\/\//, '')}/{accountUsername}/{data.name}
+              </p>
+            </div>
+
+            <div className="flex justify-center">
+              <SolidQRCode url={getPublicProfileUrl(accountUsername, data.name)} />
+            </div>
+
+            <button
+              type="button"
+              onClick={handleCopyShareUrl}
+              className="w-full bg-sky-500 hover:bg-sky-600 text-white font-semibold text-xs py-3.5 rounded-full flex items-center justify-center gap-2 transition-colors cursor-pointer"
+            >
+              {copied ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4" />}
+              <span>{copied ? 'Link Copied!' : 'Copy BioLink URL'}</span>
+            </button>
+          </div>
+        </div>
+      )}
+
       {activeShareLink && (
         <div
           onClick={() => setActiveShareLink(null)}
@@ -6969,42 +7200,6 @@ export default function BioLinkApp() {
                 className="h-11 rounded-full bg-sky-500 text-white text-xs font-semibold flex items-center justify-center gap-2 cursor-pointer"
               >
                 <Share2 className="w-4 h-4" /> Bagikan
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* MODAL: SHARE & QR CODE */}
-      {showShareModal && (
-        <div className="fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-2xs flex items-center justify-center p-4">
-          <div className="bg-white border border-slate-200 rounded-3xl p-6 max-w-sm w-full shadow-xl text-center space-y-4">
-            <div className="flex items-center justify-between">
-              <h3 className="text-base font-bold text-slate-900">Share BioLink</h3>
-              <button
-                type="button"
-                onClick={() => setShowShareModal(false)}
-                className="p-1.5 rounded-full text-slate-400 hover:bg-slate-100 cursor-pointer"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            <div className="py-2">
-              <SolidQRCode url={getPublicProfileUrl(accountUsername, data.name || 'main')} />
-            </div>
-
-            <div className="flex items-center justify-between bg-slate-50 border border-slate-200 rounded-2xl px-3.5 py-2.5">
-              <span className="text-xs font-mono text-slate-700 truncate">
-                {getPublicProfileUrl(accountUsername, data.name || 'main')}
-              </span>
-              <button
-                type="button"
-                onClick={handleCopyShareUrl}
-                className="ml-2 inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-sky-500 text-white text-xs font-semibold shrink-0 cursor-pointer"
-              >
-                {copied ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
-                {copied ? 'Copied' : 'Copy'}
               </button>
             </div>
           </div>

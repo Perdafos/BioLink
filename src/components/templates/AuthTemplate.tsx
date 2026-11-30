@@ -1,13 +1,21 @@
-import React from 'react';
-import { AlertCircle, ArrowLeft, Loader2 } from 'lucide-react';
-import { BrandHeader } from '../organisms/BrandHeader';
+import React, { useState } from 'react';
+import {
+  ArrowLeft,
+  Eye,
+  EyeOff,
+  AlertCircle,
+  CheckCircle2,
+  Loader2,
+} from 'lucide-react';
+import { BrandMark } from '../atoms/BrandMark';
 
-export type AuthMode = 'login' | 'register';
+export type AuthMode = 'login' | 'register' | 'forgot' | 'reset';
 
-type AuthTemplateProps = {
+interface AuthTemplateProps {
   mode: AuthMode;
   email: string;
   password: string;
+  confirmPassword: string;
   username: string;
   error: string | null;
   notice: string | null;
@@ -15,235 +23,359 @@ type AuthTemplateProps = {
   onModeChange: (mode: AuthMode) => void;
   onEmailChange: (value: string) => void;
   onPasswordChange: (value: string) => void;
+  onConfirmPasswordChange: (value: string) => void;
   onUsernameChange: (value: string) => void;
-  onSubmit: (event: React.FormEvent<HTMLFormElement>) => void;
+  onSubmit: (e: React.FormEvent) => void;
   onGoogleLogin: () => void;
-  onBackHome?: () => void;
+}
+
+const getPasswordStrength = (password: string) => {
+  const checks = [
+    password.length >= 6,
+    /[A-Z]/.test(password),
+    /[0-9]/.test(password),
+    /[^A-Za-z0-9]/.test(password),
+  ];
+  const score = checks.filter(Boolean).length;
+
+  if (password.length === 0) {
+    return { percent: 0, label: '', barColor: 'bg-slate-200', textColor: 'text-slate-400' };
+  }
+  if (score <= 2) {
+    return { percent: 33, label: 'Kurang', barColor: 'bg-rose-500', textColor: 'text-rose-600' };
+  }
+  if (score === 3) {
+    return { percent: 67, label: 'Aman', barColor: 'bg-amber-500', textColor: 'text-amber-600' };
+  }
+  return {
+    percent: 100,
+    label: 'Sangat aman',
+    barColor: 'bg-emerald-500',
+    textColor: 'text-emerald-600',
+  };
 };
 
-const copy = {
-  login: {
-    title: 'Masuk ke akun Anda',
-    description: 'Kelola semua tautan, profil, dan tampilan halaman bio dalam satu tempat.',
-    submit: 'Masuk ke Dashboard',
-    divider: 'Baru di sini?',
-    switchButton: 'Buat Akun Baru',
-    targetMode: 'register' as AuthMode,
-  },
-  register: {
-    title: 'Buat akun BioLink',
-    description: 'Daftarkan username unik Anda dan mulai bangun halaman bio.',
-    submit: 'Daftar & Mulai Setup',
-    divider: 'Sudah punya akun?',
-    switchButton: 'Masuk ke Akun',
-    targetMode: 'login' as AuthMode,
-  },
-} as const;
+export const AuthTemplate: React.FC<AuthTemplateProps> = ({
+  mode,
+  email,
+  password,
+  confirmPassword,
+  username,
+  error,
+  notice,
+  submitting,
+  onModeChange,
+  onEmailChange,
+  onPasswordChange,
+  onConfirmPasswordChange,
+  onUsernameChange,
+  onSubmit,
+  onGoogleLogin,
+}) => {
+  const [showPassword, setShowPassword] = useState(false);
+  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
+  const strength = getPasswordStrength(password);
 
-const GoogleIcon = () => (
-  <svg className="w-4 h-4 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
-    <path
-      fill="#4285F4"
-      d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17Z"
-    />
-    <path
-      fill="#34A853"
-      d="M12 24c3.3 0 6.08-1.09 8.11-2.96l-3.88-3.05c-1.1.74-2.51 1.18-4.23 1.18-3.26 0-6.02-2.2-7-5.16H1.01v3.14C3.05 21.2 7.24 24 12 24Z"
-    />
-    <path
-      fill="#FBBC05"
-      d="M5 14.01c-.25-.74-.39-1.54-.39-2.36 0-.82.14-1.62.39-2.36V6.15H1.01C.37 7.43 0 8.87 0 10.4s.37 2.97 1.01 4.25l3.99-3.14Z"
-    />
-    <path
-      fill="#EA4335"
-      d="M12 4.75c1.8 0 3.41.62 4.68 1.83l3.5-3.5C18.07 1.19 15.3 0 12 0 7.24 0 3.05 2.8 1.01 6.85l3.99 3.14c.98-2.96 3.74-5.24 7-5.24Z"
-    />
-  </svg>
-);
+  const handleSwitchMode = (nextMode: AuthMode) => {
+    setShowPassword(false);
+    setShowConfirmPassword(false);
+    onModeChange(nextMode);
+  };
 
-export const AuthTemplate: React.FC<AuthTemplateProps> = (props) => {
-  const content = copy[props.mode];
+  const titleText =
+    mode === 'login'
+      ? 'Masuk ke akun Anda'
+      : mode === 'register'
+        ? 'Buat akun BioLink'
+        : mode === 'forgot'
+          ? 'Reset kata sandi'
+          : 'Buat kata sandi baru';
+
+  const subtitleText =
+    mode === 'login'
+      ? 'Kelola semua tautan, profil, dan tampilan halaman bio dalam satu tempat.'
+      : mode === 'register'
+        ? 'Mulai bangun halaman bio personal Anda dalam hitungan detik.'
+        : mode === 'forgot'
+          ? 'Masukkan email terdaftar Anda, kami akan mengirimkan tautan untuk mengatur ulang kata sandi.'
+          : 'Masukkan kata sandi baru untuk mengamankan kembali akun BioLink Anda.';
+
+  const submitText =
+    mode === 'login'
+      ? 'Masuk ke Dashboard'
+      : mode === 'register'
+        ? 'Daftar & Lanjutkan'
+        : mode === 'forgot'
+          ? 'Kirim Tautan Reset'
+          : 'Simpan Kata Sandi Baru';
 
   return (
-    <div className="min-h-screen w-full grid grid-cols-1 lg:grid-cols-12 bg-white text-slate-900">
-      {/* PANEL KIRI: Branding & Copywriting (Modern Minimalis) */}
-      <aside className="lg:col-span-5 xl:col-span-4 bg-slate-50 border-b lg:border-b-0 lg:border-r border-slate-200/80 p-8 sm:p-12 flex flex-col justify-between relative overflow-hidden">
-        {/* Header / Logo */}
-        <div className="relative z-10">
-          <BrandHeader username={props.username} />
-        </div>
+    <div className="min-h-screen bg-white text-slate-900 grid grid-cols-1 lg:grid-cols-2">
+      {/* LEFT BRAND PANEL */}
+      <div className="hidden lg:flex flex-col justify-between bg-[#F8FAFC] border-r border-slate-200/80 p-12">
+        <BrandMark />
 
-        {/* Hero Copy */}
-        <div className="relative z-10 my-12 lg:my-0 space-y-4 max-w-md">
-          <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-slate-900 leading-snug">
+        <div className="max-w-md space-y-4">
+          <h1 className="text-4xl font-bold tracking-tight text-slate-900 leading-tight">
             Satu tautan praktis untuk seluruh identitas digital Anda.
           </h1>
-          <p className="text-sm text-slate-500 leading-relaxed">
-            BioLink membantu menyatukan portofolio, media sosial, dan produk Anda dalam satu halaman bio yang cepat, bersih, dan mudah dikustomisasi.
+          <p className="text-base text-slate-500 leading-relaxed">
+            BioLink membantu menyatukan portofolio, media sosial, dan produk Anda dalam satu
+            halaman bio yang cepat, bersih, dan mudah dikustomisasi.
           </p>
         </div>
 
-        {/* Footer Copyright */}
-        <div className="relative z-10 text-xs text-slate-400">
-
+        <div className="text-xs text-slate-400">
+          &copy; {new Date().getFullYear()} BioLink
         </div>
+      </div>
 
-        {/* Aksen Blur Halus di Latar */}
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute -bottom-24 -right-24 w-72 h-72 rounded-full bg-sky-100/60 blur-3xl"
-        />
-      </aside>
-
-      {/* PANEL KANAN: Form Autentikasi */}
-      <div className="lg:col-span-7 xl:col-span-8 bg-white flex flex-col justify-between p-6 sm:p-10">
-        {/* Top Navigation */}
-        <div>
+      {/* RIGHT AUTH FORM PANEL */}
+      <div className="flex flex-col justify-between p-6 sm:p-10">
+        <div className="flex items-center justify-between max-w-md w-full mx-auto">
           <a
             href="/"
-            onClick={(e) => {
-              if (props.onBackHome) {
-                e.preventDefault();
-                props.onBackHome();
-              }
-            }}
-            className="inline-flex items-center gap-2 text-sm font-medium text-slate-500 hover:text-slate-900 transition-colors"
+            className="inline-flex items-center gap-2 text-xs font-semibold text-slate-500 hover:text-slate-900 transition-colors"
           >
             <ArrowLeft className="w-4 h-4" />
             <span>Kembali ke Beranda</span>
           </a>
+          <div className="lg:hidden">
+            <BrandMark />
+          </div>
         </div>
 
-        {/* Kartu Form Modern Minimalis */}
-        <main className="w-full max-w-md mx-auto my-8">
-          <div className="bg-white border border-slate-200 rounded-3xl p-6 sm:p-8 shadow-sm space-y-5">
-            {/* Header Form */}
+        <div className="w-full max-w-md mx-auto my-auto py-8">
+          <div className="bg-white border border-slate-200 rounded-[32px] p-6 sm:p-8 shadow-2xs space-y-6">
             <div>
-              <h2 className="text-2xl font-bold tracking-tight text-slate-900">
-                {content.title}
-              </h2>
-              <p className="text-sm text-slate-500 mt-1.5">
-                {content.description}
-              </p>
+              <h2 className="text-2xl font-bold tracking-tight text-slate-900">{titleText}</h2>
+              <p className="text-xs text-slate-500 mt-1.5 leading-relaxed">{subtitleText}</p>
             </div>
 
-            {/* Alert Error */}
-            {props.error && (
-              <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-medium flex items-start gap-2">
+            {error && (
+              <div
+                role="alert"
+                className="flex items-start gap-2.5 bg-rose-50 border border-rose-200 text-rose-700 rounded-2xl px-4 py-3 text-xs leading-relaxed"
+              >
                 <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
-                <span>{props.error}</span>
+                <span>{error}</span>
               </div>
             )}
-            {props.notice && (
+
+            {notice && (
               <div
                 role="status"
-                className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-700 text-xs font-medium"
+                className="flex items-start gap-2.5 bg-emerald-50 border border-emerald-200 text-emerald-700 rounded-2xl px-4 py-3 text-xs leading-relaxed"
               >
-                {props.notice}
+                <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" />
+                <span>{notice}</span>
               </div>
             )}
 
-            {/* Form Email & Password */}
-            <form onSubmit={props.onSubmit} className="space-y-4">
-              {props.mode === 'register' && (
-                <label className="block">
-                  <span className="block text-xs font-semibold text-slate-700 mb-1.5">
-                    Username Bio-Link
-                  </span>
-                  <span className="flex items-center bg-slate-50 border border-slate-200 rounded-xl px-3.5 focus-within:bg-white focus-within:border-sky-500 focus-within:ring-2 focus-within:ring-sky-100 transition-all">
-                    <span className="text-sm text-slate-400 select-none">
-                      biolink.id/
-                    </span>
-                    <input
-                      type="text"
-                      required
-                      value={props.username}
-                      onChange={(e) => props.onUsernameChange(e.target.value)}
-                      placeholder="username"
-                      className="w-full bg-transparent py-3 pl-1 text-sm font-medium text-slate-900 focus:outline-none"
-                    />
-                  </span>
-                </label>
+            <form onSubmit={onSubmit} className="space-y-4">
+              {mode === 'register' && (
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                    Slug Halaman BioLink
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    maxLength={30}
+                    value={username}
+                    onChange={(e) =>
+                      onUsernameChange(
+                        e.target.value.toLowerCase().replace(/[^a-z0-9._-]/g, ''),
+                      )
+                    }
+                    placeholder="contoh: perdafos"
+                    className="w-full bg-white border border-slate-200 rounded-2xl px-4 py-3 text-sm text-slate-900 placeholder-slate-400 focus:outline-none focus:border-sky-500"
+                  />
+                </div>
               )}
 
-              <label className="block">
-                <span className="block text-xs font-semibold text-slate-700 mb-1.5">
-                  Email Akun
-                </span>
-                <input
-                  type="email"
-                  required
-                  value={props.email}
-                  onChange={(e) => props.onEmailChange(e.target.value)}
-                  placeholder="nama@email.com"
-                  className="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-3 text-sm text-slate-900 focus:outline-none focus:bg-white focus:border-sky-500 focus:ring-2 focus:ring-sky-100 transition-all"
-                />
-              </label>
+              {(mode === 'login' || mode === 'register' || mode === 'forgot') && (
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                    Email Akun
+                  </label>
+                  <input
+                    type="email"
+                    required
+                    autoComplete="email"
+                    value={email}
+                    onChange={(e) => onEmailChange(e.target.value)}
+                    placeholder="nama@email.com"
+                    className="w-full bg-white border border-slate-200 rounded-2xl px-4 py-3 text-sm text-slate-900 placeholder-slate-400 focus:outline-none focus:border-sky-500"
+                  />
+                </div>
+              )}
 
-              <label className="block">
-                <span className="block text-xs font-semibold text-slate-700 mb-1.5">
-                  Kata Sandi
-                </span>
-                <input
-                  type="password"
-                  required
-                  minLength={6}
-                  value={props.password}
-                  onChange={(e) => props.onPasswordChange(e.target.value)}
-                  placeholder="Minimal 6 karakter"
-                  className="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-3 text-sm text-slate-900 focus:outline-none focus:bg-white focus:border-sky-500 focus:ring-2 focus:ring-sky-100 transition-all"
-                />
-              </label>
+              {(mode === 'login' || mode === 'register' || mode === 'reset') && (
+                <div>
+                  <div className="flex items-center justify-between mb-1.5">
+                    <label className="block text-xs font-semibold text-slate-700">
+                      {mode === 'reset' ? 'Kata Sandi Baru' : 'Kata Sandi'}
+                    </label>
+                    {mode === 'login' && (
+                      <button
+                        type="button"
+                        onClick={() => handleSwitchMode('forgot')}
+                        className="text-xs font-semibold text-sky-600 hover:text-sky-700 cursor-pointer"
+                      >
+                        Lupa password?
+                      </button>
+                    )}
+                  </div>
+
+                  <div className="relative">
+                    <input
+                      type={showPassword ? 'text' : 'password'}
+                      required
+                      minLength={6}
+                      autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
+                      value={password}
+                      onChange={(e) => onPasswordChange(e.target.value)}
+                      placeholder="Minimal 6 karakter"
+                      className="w-full bg-white border border-slate-200 rounded-2xl pl-4 pr-11 py-3 text-sm text-slate-900 placeholder-slate-400 focus:outline-none focus:border-sky-500"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowPassword((prev) => !prev)}
+                      aria-label={showPassword ? 'Sembunyikan kata sandi' : 'Lihat kata sandi'}
+                      title={showPassword ? 'Sembunyikan kata sandi' : 'Lihat kata sandi'}
+                      className="absolute right-3 top-1/2 -translate-y-1/2 p-1.5 rounded-full text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors cursor-pointer"
+                    >
+                      {showPassword ? (
+                        <EyeOff className="w-4 h-4" />
+                      ) : (
+                        <Eye className="w-4 h-4" />
+                      )}
+                    </button>
+                  </div>
+
+                  {(mode === 'register' || mode === 'reset') && password.length > 0 && (
+                    <div className="mt-2.5 flex items-center gap-2.5">
+                      <div className="flex-1 h-1.5 bg-slate-200 rounded-full overflow-hidden">
+                        <div
+                          style={{ width: `${strength.percent}%` }}
+                          className={`h-full rounded-full transition-all duration-300 ${strength.barColor}`}
+                        />
+                      </div>
+                      <span className={`text-[11px] font-semibold shrink-0 ${strength.textColor}`}>
+                        {strength.label}
+                      </span>
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {mode === 'reset' && (
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                    Konfirmasi Kata Sandi Baru
+                  </label>
+                  <div className="relative">
+                    <input
+                      type={showConfirmPassword ? 'text' : 'password'}
+                      required
+                      minLength={6}
+                      autoComplete="new-password"
+                      value={confirmPassword}
+                      onChange={(e) => onConfirmPasswordChange(e.target.value)}
+                      placeholder="Ulangi kata sandi baru"
+                      className="w-full bg-white border border-slate-200 rounded-2xl pl-4 pr-11 py-3 text-sm text-slate-900 placeholder-slate-400 focus:outline-none focus:border-sky-500"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowConfirmPassword((prev) => !prev)}
+                      aria-label={
+                        showConfirmPassword
+                          ? 'Sembunyikan konfirmasi kata sandi'
+                          : 'Lihat konfirmasi kata sandi'
+                      }
+                      className="absolute right-3 top-1/2 -translate-y-1/2 p-1.5 rounded-full text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors cursor-pointer"
+                    >
+                      {showConfirmPassword ? (
+                        <EyeOff className="w-4 h-4" />
+                      ) : (
+                        <Eye className="w-4 h-4" />
+                      )}
+                    </button>
+                  </div>
+                </div>
+              )}
 
               <button
                 type="submit"
-                disabled={props.submitting}
-                className="w-full bg-sky-500 hover:bg-sky-600 disabled:opacity-60 text-white font-semibold text-sm py-3.5 rounded-full transition-colors cursor-pointer mt-2 flex items-center justify-center gap-2 shadow-xs"
+                disabled={submitting}
+                className="w-full bg-sky-500 hover:bg-sky-600 disabled:opacity-60 text-white font-semibold text-sm py-3.5 rounded-full transition-colors flex items-center justify-center gap-2 cursor-pointer"
               >
-                {props.submitting && <Loader2 className="w-4 h-4 animate-spin" />}
-                <span>{props.submitting ? 'Memproses...' : content.submit}</span>
+                {submitting && <Loader2 className="w-4 h-4 animate-spin" />}
+                <span>{submitting ? 'Memproses...' : submitText}</span>
               </button>
             </form>
 
-            {/* Tombol Google */}
-            <button
-              type="button"
-              onClick={props.onGoogleLogin}
-              disabled={props.submitting}
-              className="w-full bg-white hover:bg-slate-50 disabled:opacity-60 text-slate-800 border border-slate-300 font-semibold text-sm py-3 rounded-full transition-colors cursor-pointer flex items-center justify-center gap-2.5"
-            >
-              <GoogleIcon />
-              <span>Lanjutkan dengan Google</span>
-            </button>
+            {(mode === 'login' || mode === 'register') && (
+              <>
+                <button
+                  type="button"
+                  onClick={onGoogleLogin}
+                  disabled={submitting}
+                  className="w-full bg-white hover:bg-slate-50 disabled:opacity-60 border border-slate-200 text-slate-800 font-semibold text-sm py-3 rounded-full transition-colors flex items-center justify-center gap-2.5 cursor-pointer"
+                >
+                  <svg className="w-4 h-4" viewBox="0 0 24 24" aria-hidden="true">
+                    <path
+                      fill="#4285F4"
+                      d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17Z"
+                    />
+                    <path
+                      fill="#34A853"
+                      d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.11-6.72-4.96H1.29v3.14C3.26 21.3 7.31 24 12 24Z"
+                    />
+                    <path
+                      fill="#FBBC05"
+                      d="M5.28 14.24c-.24-.72-.38-1.49-.38-2.24s.14-1.52.38-2.24V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.99-3.14Z"
+                    />
+                    <path
+                      fill="#EA4335"
+                      d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.99 3.14c.95-2.85 3.6-4.96 6.72-4.96Z"
+                    />
+                  </svg>
+                  <span>Lanjutkan dengan Google</span>
+                </button>
 
-            {/* Divider Switch Mode */}
-            <div className="relative flex items-center py-1">
-              <div className="grow border-t border-slate-200" />
-              <span className="shrink mx-3 text-[11px] font-medium text-slate-400">
-                {content.divider}
-              </span>
-              <div className="grow border-t border-slate-200" />
-            </div>
+                <div className="relative flex items-center justify-center">
+                  <div className="border-t border-slate-200 w-full" />
+                  <span className="bg-white px-3 text-[11px] text-slate-400 shrink-0">
+                    {mode === 'login' ? 'Baru di sini?' : 'Sudah punya akun?'}
+                  </span>
+                  <div className="border-t border-slate-200 w-full" />
+                </div>
 
-            {/* Tombol Pindah Login / Daftar */}
-            <button
-              type="button"
-              onClick={() => props.onModeChange(content.targetMode)}
-              disabled={props.submitting}
-              className="w-full bg-slate-50 hover:bg-slate-100 disabled:opacity-60 text-slate-700 border border-slate-200 font-semibold text-sm py-3 rounded-full transition-colors cursor-pointer"
-            >
-              {content.switchButton}
-            </button>
+                <button
+                  type="button"
+                  onClick={() => handleSwitchMode(mode === 'login' ? 'register' : 'login')}
+                  className="w-full bg-white hover:bg-slate-50 border border-slate-200 text-slate-800 font-semibold text-sm py-3 rounded-full transition-colors cursor-pointer"
+                >
+                  {mode === 'login' ? 'Buat Akun Baru' : 'Masuk ke Akun'}
+                </button>
+              </>
+            )}
 
-            {/* Footer Alur Setup */}
-            <p className="pt-1 text-center text-[11px] text-slate-400">
-              
-            </p>
+            {(mode === 'forgot' || mode === 'reset') && (
+              <button
+                type="button"
+                onClick={() => handleSwitchMode('login')}
+                className="w-full bg-white hover:bg-slate-50 border border-slate-200 text-slate-800 font-semibold text-sm py-3 rounded-full transition-colors cursor-pointer"
+              >
+                Kembali ke Halaman Masuk
+              </button>
+            )}
           </div>
-        </main>
+        </div>
 
-        {/* Spacer bawah agar kartu pas di tengah layar */}
-        <div className="hidden lg:block h-4" />
+        <div className="h-4" />
       </div>
     </div>
   );
