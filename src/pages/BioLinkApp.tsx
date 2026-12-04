@@ -12,6 +12,16 @@ import {
   Youtube,
   Globe,
   Mail,
+  Award,
+  BadgeCheck,
+  ClipboardList,
+  ListChecks,
+  Image as ImageIcon,
+  Images,
+  CircleHelp,
+  ClipboardCheck,
+  BookMarked,
+  Files,
   Link2,
   LayoutGrid,
   UserSquare2,
@@ -135,6 +145,7 @@ interface BioPageState {
   profileShape: ProfileShape;
   titleColor: string;
   wallpaperColor: string;
+  wallpaperImage: string;
   buttonColor: string;
   buttonTextColor: string;
   buttonVariant: ButtonVariant;
@@ -237,6 +248,7 @@ const INITIAL_STATE: BioPageState = {
   profileShape: 'circle',
   titleColor: '#0F172A',
   wallpaperColor: '#FFFFFF',
+  wallpaperImage: '',
   buttonColor: '#0EA5E9',
   buttonTextColor: '#FFFFFF',
   buttonVariant: 'solid',
@@ -549,6 +561,16 @@ const LINK_LUCIDE_ICONS: Record<string, { label: string; icon: React.FC<{ classN
   rocket: { label: 'Launch', icon: Rocket },
   star: { label: 'Star', icon: Star },
   heart: { label: 'Favorite', icon: Heart },
+  certificateBadge: { label: 'Sertifikat • Badge', icon: BadgeCheck },
+  certificateAward: { label: 'Sertifikat • Award', icon: Award },
+  surveyForm: { label: 'Survey • Form', icon: ClipboardList },
+  surveyChecklist: { label: 'Survey • Checklist', icon: ListChecks },
+  wallpaperImage: { label: 'Wallpaper • Gambar', icon: ImageIcon },
+  wallpaperGallery: { label: 'Wallpaper • Galeri', icon: Images },
+  quizQuestion: { label: 'Quiz/Test • Quiz', icon: CircleHelp },
+  quizCheck: { label: 'Quiz/Test • Test', icon: ClipboardCheck },
+  materialBook: { label: 'Materi • Buku', icon: BookMarked },
+  materialFile: { label: 'Materi/Dokumen • File', icon: Files },
 };
 
 const renderLinkIcon = (link: LinkItem, sizeClass = 'w-4 h-4') => {
@@ -646,6 +668,9 @@ const LivePhoneMockup: React.FC<{
         }}
         style={{
           backgroundColor: data.wallpaperColor,
+          backgroundImage: data.wallpaperImage ? `url("${data.wallpaperImage}")` : undefined,
+          backgroundSize: data.wallpaperImage ? 'cover' : undefined,
+          backgroundPosition: data.wallpaperImage ? 'center' : undefined,
           transform: tilted3D
             ? 'perspective(1100px) rotateY(-14deg) rotateX(4deg) rotateZ(-2deg)'
             : undefined,
@@ -810,11 +835,21 @@ const LivePhoneMockup: React.FC<{
                   src={data.avatarUrl}
                   alt={data.displayName}
                   className="w-full h-full object-cover"
+                  style={data.wallpaperImage
+                    ? {
+                      maskImage:
+                        'linear-gradient(to bottom, #000 0%, #000 42%, rgba(0, 0, 0, 0.88) 58%, rgba(0, 0, 0, 0.42) 76%, transparent 96%)',
+                      WebkitMaskImage:
+                        'linear-gradient(to bottom, #000 0%, #000 42%, rgba(0, 0, 0, 0.88) 58%, rgba(0, 0, 0, 0.42) 76%, transparent 96%)',
+                    }
+                    : undefined}
                 />
                 <div
                   className="absolute inset-x-0 bottom-0 px-5 py-4 text-center"
                   style={{
-                    background: `linear-gradient(to top, ${data.wallpaperColor} 0%, ${data.wallpaperColor}F2 35%, ${data.wallpaperColor}00 100%)`,
+                    background: data.wallpaperImage
+                      ? `linear-gradient(to top, ${data.wallpaperColor}00 0%, ${data.wallpaperColor}70 48%, ${data.wallpaperColor}00 100%)`
+                      : `linear-gradient(to top, ${data.wallpaperColor} 0%, ${data.wallpaperColor}F2 35%, ${data.wallpaperColor}00 100%)`,
                   }}
                 >
                   <h3 style={{ color: resolvedTitleColor }} className="font-bold text-base tracking-tight truncate">
@@ -1406,6 +1441,7 @@ export default function BioLinkApp() {
   const [publicProfileError, setPublicProfileError] = useState<string | null>(null);
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const wallpaperInputRef = useRef<HTMLInputElement | null>(null);
   const stickerInputRef = useRef<HTMLInputElement | null>(null);
   const bannerInputRef = useRef<HTMLInputElement | null>(null);
   const isHydratingRef = useRef<boolean>(false);
@@ -1751,6 +1787,7 @@ export default function BioLinkApp() {
           profile_shape: string | null;
           title_color: string | null;
           wallpaper_color: string | null;
+          wallpaper_image?: string | null;
           button_color: string | null;
           button_text_color: string | null;
           button_variant: string | null;
@@ -1785,6 +1822,7 @@ export default function BioLinkApp() {
           profileShape: (publicProfileRow.profile_shape as ProfileShape) || 'circle',
           titleColor: publicProfileRow.title_color || '#0F172A',
           wallpaperColor: publicProfileRow.wallpaper_color || '#FFFFFF',
+          wallpaperImage: publicProfileRow.wallpaper_image || '',
           buttonColor: publicProfileRow.button_color || '#0EA5E9',
           buttonTextColor: publicProfileRow.button_text_color || '#FFFFFF',
           buttonVariant: (publicProfileRow.button_variant as ButtonVariant) || 'solid',
@@ -1943,6 +1981,7 @@ export default function BioLinkApp() {
           profileShape: (profile.profile_shape as ProfileShape) || 'circle',
           titleColor: profile.title_color || '#0F172A',
           wallpaperColor: profile.wallpaper_color || '#FFFFFF',
+          wallpaperImage: profile.wallpaper_image || '',
           buttonColor: profile.button_color || '#0EA5E9',
           buttonTextColor: profile.button_text_color || '#FFFFFF',
           buttonVariant: (profile.button_variant as ButtonVariant) || 'solid',
@@ -1989,6 +2028,7 @@ export default function BioLinkApp() {
           profile_shape: newProfile.profileShape,
           title_color: newProfile.titleColor,
           wallpaper_color: newProfile.wallpaperColor,
+          wallpaper_image: newProfile.wallpaperImage,
           button_color: newProfile.buttonColor,
           button_text_color: newProfile.buttonTextColor,
           button_variant: newProfile.buttonVariant,
@@ -2088,6 +2128,7 @@ export default function BioLinkApp() {
       profileShape: (profile.profile_shape as ProfileShape) || 'circle',
       titleColor: profile.title_color || '#0F172A',
       wallpaperColor: profile.wallpaper_color || '#FFFFFF',
+      wallpaperImage: profile.wallpaper_image || '',
       buttonColor: profile.button_color || '#0EA5E9',
       buttonTextColor: profile.button_text_color || '#FFFFFF',
       buttonVariant: (profile.button_variant as ButtonVariant) || 'solid',
@@ -2186,6 +2227,7 @@ export default function BioLinkApp() {
         profile_shape: newProfile.profileShape,
         title_color: newProfile.titleColor,
         wallpaper_color: newProfile.wallpaperColor,
+        wallpaper_image: newProfile.wallpaperImage,
         button_color: newProfile.buttonColor,
         button_text_color: newProfile.buttonTextColor,
         button_variant: newProfile.buttonVariant,
@@ -2427,6 +2469,7 @@ export default function BioLinkApp() {
         profile_shape: profileData.profileShape,
         title_color: profileData.titleColor,
         wallpaper_color: profileData.wallpaperColor,
+        wallpaper_image: profileData.wallpaperImage,
         button_color: profileData.buttonColor,
         button_text_color: profileData.buttonTextColor,
         button_variant: profileData.buttonVariant,
@@ -2442,26 +2485,13 @@ export default function BioLinkApp() {
         updated_at: new Date().toISOString(),
       };
 
-      let { data: savedProfile, error } = await supabase
+      const { data: savedProfile, error } = await supabase
         .from('bio_profiles')
         .update(payload)
         .eq('id', activeProfileId)
         .eq('owner_id', userId)
         .select('id, name')
         .maybeSingle();
-
-      if (error && error.message.includes('show_subscribe_card')) {
-        const { show_subscribe_card: _ignored, ...fallbackPayload } = payload;
-        const retry = await supabase
-          .from('bio_profiles')
-          .update(fallbackPayload)
-          .eq('id', activeProfileId)
-          .eq('owner_id', userId)
-          .select('id, name')
-          .maybeSingle();
-        savedProfile = retry.data;
-        error = retry.error;
-      }
 
       if (error) throw error;
       if (!savedProfile) {
@@ -2483,7 +2513,23 @@ export default function BioLinkApp() {
       );
       return true;
     } catch (error) {
-      const message = error instanceof Error ? error.message : 'Kesalahan tidak diketahui';
+      let message =
+        error instanceof Error
+          ? error.message
+          : typeof error === 'object' &&
+              error !== null &&
+              'message' in error &&
+              typeof error.message === 'string'
+            ? error.message
+            : 'Kesalahan tidak diketahui';
+      const normalizedMessage = message.toLowerCase();
+      if (
+        normalizedMessage.includes('wallpaper_image') &&
+        (normalizedMessage.includes('column') || normalizedMessage.includes('schema cache'))
+      ) {
+        message =
+          "Kolom wallpaper_image belum ada di database. Jalankan: ALTER TABLE public.bio_profiles ADD COLUMN IF NOT EXISTS wallpaper_image text NOT NULL DEFAULT ''.";
+      }
       console.error('Gagal sync ke Supabase:', error);
       setSyncStatus('error');
       setSyncError(message);
@@ -2688,6 +2734,33 @@ export default function BioLinkApp() {
         showToast('Foto profil diperbarui');
       }
     };
+    reader.readAsDataURL(file);
+  };
+
+  const handleWallpaperUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
+      showToast('Pilih gambar JPG, PNG, atau WEBP');
+      return;
+    }
+    if (file.size > 3 * 1024 * 1024) {
+      showToast('Ukuran gambar wallpaper maksimal 3 MB');
+      return;
+    }
+
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result !== 'string') {
+        showToast('Gagal membaca gambar wallpaper');
+        return;
+      }
+      const wallpaperImage = reader.result;
+      updateDataWithHistory((prev) => ({ ...prev, wallpaperImage }));
+      showToast('Wallpaper gambar diperbarui');
+    };
+    reader.onerror = () => showToast('Gagal membaca gambar wallpaper');
     reader.readAsDataURL(file);
   };
 
@@ -3380,7 +3453,14 @@ export default function BioLinkApp() {
     return (
       <>
         <main
-          style={{ backgroundColor: publicProfile.wallpaperColor }}
+          style={{
+            backgroundColor: publicProfile.wallpaperColor,
+            backgroundImage: publicProfile.wallpaperImage
+              ? `url("${publicProfile.wallpaperImage}")`
+              : undefined,
+            backgroundSize: publicProfile.wallpaperImage ? 'cover' : undefined,
+            backgroundPosition: publicProfile.wallpaperImage ? 'center' : undefined,
+          }}
           className="min-h-[100dvh] flex flex-col items-center justify-center px-4 py-8"
         >
           <LivePhoneMockup
@@ -4066,7 +4146,7 @@ export default function BioLinkApp() {
                     <button
                       key={swatch.hex}
                       type="button"
-                      onClick={() => setData({ ...data, wallpaperColor: swatch.hex })}
+                      onClick={() => setData({ ...data, wallpaperColor: swatch.hex, wallpaperImage: '' })}
                       title={swatch.name}
                       style={{ backgroundColor: swatch.hex }}
                       className={`w-9 h-9 rounded-full border transition-transform cursor-pointer flex items-center justify-center ${isSelected
@@ -4090,7 +4170,9 @@ export default function BioLinkApp() {
                   <input
                     type="color"
                     value={data.wallpaperColor}
-                    onChange={(e) => setData({ ...data, wallpaperColor: e.target.value })}
+                    onChange={(e) =>
+                      setData({ ...data, wallpaperColor: e.target.value, wallpaperImage: '' })
+                    }
                     className="opacity-0 absolute inset-0 w-full h-full cursor-pointer"
                   />
                 </label>
@@ -4722,11 +4804,11 @@ export default function BioLinkApp() {
                         }`}
                     >
                       <CardHeader className="px-5 py-4">
-                        <CardTitle className="text-sm">Tema Situs Web (Dashboard &amp; Editor)</CardTitle>
+                        <CardTitle className="text-sm">Tema Dashboard</CardTitle>
                       </CardHeader>
                       <CardContent className="space-y-4 px-5 pb-5">
                         <p className={`text-xs ${isDarkUi ? 'text-neutral-400' : 'text-slate-500'}`}>
-                          Pilih tema tampilan area kerja dashboard dan editor halaman BioLink Anda.
+                            Pilih tampilan dashboard dan editor halaman BioLink Anda.
                         </p>
                         <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
                           {(
@@ -6268,25 +6350,8 @@ export default function BioLinkApp() {
           )}
         </div>
 
-        {/* Right: Theme Toggle + Share (buka modal QR) */}
+        {/* Right: Share (buka modal QR) */}
         <div className="justify-self-end flex items-center gap-2">
-          <button
-            type="button"
-            onClick={() => {
-              const nextTheme: AppUiTheme = isDarkUi ? 'light' : 'dark';
-              setUiTheme(nextTheme);
-              showToast(`Tema editor: ${nextTheme === 'dark' ? 'Gelap (#161616)' : 'Terang (Light)'}`);
-            }}
-            className={`grid size-9 place-items-center rounded-full border transition-colors cursor-pointer ${isDarkUi
-              ? 'bg-[#1E1E1E] border-[#2E2E2E] text-amber-400 hover:border-[#3D3D3D]'
-              : 'bg-white border-slate-200 text-slate-600 hover:border-slate-300'
-              }`}
-            title={isDarkUi ? 'Ganti ke Tema Terang' : 'Ganti ke Tema Gelap'}
-            aria-label={isDarkUi ? 'Ganti ke Tema Terang' : 'Ganti ke Tema Gelap'}
-          >
-            {isDarkUi ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
-          </button>
-
           <button
             type="button"
             onClick={() => setShowShareModal(true)}
@@ -6949,53 +7014,6 @@ export default function BioLinkApp() {
 
               {designPanel === 'menu' && (
                 <>
-                  <div
-                    className={`rounded-2xl border p-4 space-y-3 ${isDarkUi ? 'border-[#2E2E2E] bg-[#161616]' : 'border-slate-200 bg-slate-50/70'
-                      }`}
-                  >
-                    <div className="flex items-center justify-between">
-                      <span className="text-xs font-bold">Tema Dashboard &amp; Editor</span>
-                      <span className="text-[11px] text-neutral-400">
-                        {uiTheme === 'dark' ? 'Dark' : uiTheme === 'light' ? 'Light' : 'System'}
-                      </span>
-                    </div>
-                    <div className="grid grid-cols-3 gap-2">
-                      {(
-                        [
-                          { id: 'light', label: 'Light', icon: Sun },
-                          { id: 'dark', label: 'Dark', icon: Moon },
-                          { id: 'system', label: 'System', icon: Monitor },
-                        ] as {
-                          id: AppUiTheme;
-                          label: string;
-                          icon: React.FC<{ className?: string }>;
-                        }[]
-                      ).map((item) => {
-                        const Icon = item.icon;
-                        const active = uiTheme === item.id;
-                        return (
-                          <button
-                            key={item.id}
-                            type="button"
-                            onClick={() => {
-                              setUiTheme(item.id);
-                              showToast(`Tema situs diatur ke ${item.label}`);
-                            }}
-                            className={`flex items-center justify-center gap-1.5 rounded-xl border py-2 text-xs font-semibold transition-colors cursor-pointer ${active
-                              ? 'border-sky-500 bg-sky-500 text-white'
-                              : isDarkUi
-                                ? 'border-[#333333] bg-[#262626] text-neutral-300 hover:border-[#444444]'
-                                : 'border-slate-200 bg-white text-slate-700 hover:border-slate-300'
-                              }`}
-                          >
-                            <Icon className="size-3.5" />
-                            <span>{item.label}</span>
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-
                   <div className="grid grid-cols-3 gap-2.5">
                     {[
                       {
@@ -7030,6 +7048,7 @@ export default function BioLinkApp() {
                           updateDataWithHistory((prev) => ({
                             ...prev,
                             wallpaperColor: preset.wallpaper,
+                            wallpaperImage: '',
                             buttonColor: preset.button,
                             buttonTextColor: preset.text,
                             titleColor: preset.title,
@@ -7100,6 +7119,7 @@ export default function BioLinkApp() {
                         updateDataWithHistory((prev) => ({
                           ...prev,
                           wallpaperColor: preset.wallpaper,
+                          wallpaperImage: '',
                           buttonColor: preset.button,
                           buttonTextColor: preset.text,
                           titleColor: preset.title,
@@ -7142,7 +7162,7 @@ export default function BioLinkApp() {
                           onClick={() =>
                             updateDataWithHistory((prev) =>
                               designPanel === 'wallpaper'
-                                ? { ...prev, wallpaperColor: swatch.hex }
+                                ? { ...prev, wallpaperColor: swatch.hex, wallpaperImage: '' }
                                 : { ...prev, titleColor: swatch.hex }
                             )
                           }
@@ -7167,7 +7187,7 @@ export default function BioLinkApp() {
                         onChange={(e) =>
                           updateDataWithHistory((prev) =>
                             designPanel === 'wallpaper'
-                              ? { ...prev, wallpaperColor: e.target.value }
+                              ? { ...prev, wallpaperColor: e.target.value, wallpaperImage: '' }
                               : { ...prev, titleColor: e.target.value }
                           )
                         }
@@ -7175,6 +7195,54 @@ export default function BioLinkApp() {
                       />
                     </label>
                   </div>
+                  {designPanel === 'wallpaper' && (
+                    <div className="space-y-2.5">
+                      <div>
+                        <p className="text-xs font-semibold">Atau unggah gambar sendiri</p>
+                        <p className="mt-1 text-[11px] text-neutral-400">
+                          JPG, PNG, atau WEBP, maksimal 3 MB.
+                        </p>
+                      </div>
+                      <input
+                        ref={wallpaperInputRef}
+                        type="file"
+                        accept="image/jpeg,image/png,image/webp"
+                        onChange={handleWallpaperUpload}
+                        className="hidden"
+                      />
+                      <div className="flex flex-wrap items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => wallpaperInputRef.current?.click()}
+                          className={`inline-flex items-center gap-2 rounded-full border px-3.5 py-2 text-xs font-semibold transition-colors cursor-pointer ${isDarkUi
+                            ? 'border-[#333333] bg-[#262626] text-neutral-200 hover:border-sky-500'
+                            : 'border-slate-200 bg-white text-slate-700 hover:border-sky-400'
+                            }`}
+                        >
+                          <Upload className="size-3.5" />
+                          Pilih gambar
+                        </button>
+                        {data.wallpaperImage && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              updateDataWithHistory((prev) => ({ ...prev, wallpaperImage: '' }))
+                            }
+                            className="rounded-full px-3 py-2 text-xs font-semibold text-rose-500 transition-colors hover:bg-rose-500/10 cursor-pointer"
+                          >
+                            Hapus gambar
+                          </button>
+                        )}
+                      </div>
+                      {data.wallpaperImage && (
+                        <img
+                          src={data.wallpaperImage}
+                          alt="Preview wallpaper"
+                          className="h-24 w-full rounded-xl border border-slate-200 object-cover"
+                        />
+                      )}
+                    </div>
+                  )}
                 </div>
               )}
 
