@@ -571,7 +571,6 @@ const LivePhoneMockup: React.FC<{
   skeletonMode?: boolean;
   tilted3D?: boolean;
   editorPreview?: boolean;
-  hideEditorSubscribePreview?: boolean;
   onLinkClick?: (id: string) => void;
   onShareLink?: (link: LinkItem) => void;
   onStickerMove?: (index: number, x: number, y: number) => void;
@@ -585,7 +584,6 @@ const LivePhoneMockup: React.FC<{
   skeletonMode = false,
   tilted3D = false,
   editorPreview = false,
-  hideEditorSubscribePreview = false,
   onLinkClick,
   onShareLink,
   onStickerMove,
@@ -1179,7 +1177,7 @@ const LivePhoneMockup: React.FC<{
               </div>
             )}
 
-            {!compact && !skeletonMode && !hideEditorSubscribePreview && data.showSubscribeCard && (
+            {!compact && !skeletonMode && data.showSubscribeCard && (
               <div
                 style={{
                   backgroundColor: lightBg ? 'rgba(255,255,255,0.65)' : 'rgba(255,255,255,0.06)',
@@ -1191,7 +1189,7 @@ const LivePhoneMockup: React.FC<{
                   style={{ color: resolvedTitleColor }}
                   className="text-xs font-bold tracking-tight"
                 >
-                  Dapatkan update
+                  Dapatkan Update
                 </p>
                 <p style={{ color: subTextColor }} className="mt-1 text-[10px] leading-4">
                   Daftar untuk menerima kabar terbaru dari {data.displayName || data.name || 'Your Name'}.
@@ -7533,7 +7531,6 @@ export default function BioLinkApp() {
               data={data}
               accountUsername={accountUsername}
               editorPreview
-              hideEditorSubscribePreview
               onLinkClick={handleIncrementClick}
               onShareLink={setActiveShareLink}
               stickersDraggable={dashboardTab === 'design' && designPanel === 'stickers'}
