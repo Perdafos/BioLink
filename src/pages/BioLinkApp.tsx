@@ -5117,38 +5117,6 @@ export default function BioLinkApp() {
                           </span>
                         </div>
 
-                        <div
-                          className={`mb-4 flex items-center justify-between gap-4 rounded-xl border p-3.5 ${isDarkUi ? 'border-[#2E2E2E] bg-[#161616]' : 'border-slate-200 bg-slate-50/70'
-                            }`}
-                        >
-                          <div>
-                            <p className="text-xs font-semibold">
-                              Tampilkan card &ldquo;Dapatkan update&rdquo; di halaman bio
-                            </p>
-                            <p className="mt-0.5 text-[11px] text-neutral-400">
-                              Izinkan pengunjung mendaftarkan email langsung dari halaman publik BioLink Anda.
-                            </p>
-                          </div>
-                          <button
-                            type="button"
-                            role="switch"
-                            aria-checked={data.showSubscribeCard}
-                            onClick={() =>
-                              updateDataWithHistory((prev) => ({
-                                ...prev,
-                                showSubscribeCard: !prev.showSubscribeCard,
-                              }))
-                            }
-                            className={`h-6 w-11 shrink-0 rounded-full p-0.5 transition-colors cursor-pointer ${data.showSubscribeCard ? 'bg-violet-600' : isDarkUi ? 'bg-[#333333]' : 'bg-slate-200'
-                              }`}
-                          >
-                            <span
-                              className={`block size-5 rounded-full bg-white transition-transform ${data.showSubscribeCard ? 'translate-x-5' : ''
-                                }`}
-                            />
-                          </button>
-                        </div>
-
                         <form onSubmit={handleAddAudienceContact} className="flex gap-2">
                           <input
                             type="email"
@@ -6447,35 +6415,6 @@ export default function BioLinkApp() {
               </div>
 
               <div className="space-y-3">
-                <div
-                  className={`flex items-center justify-between gap-3 rounded-2xl border p-4 ${isDarkUi ? 'border-[#2E2E2E] bg-[#161616]' : 'border-slate-200 bg-white'
-                    }`}
-                >
-                  <div className="min-w-0">
-                    <h3 className="text-sm font-semibold">Dapatkan update</h3>
-                    <p className="mt-1 text-xs text-neutral-400">
-                      Form pendaftaran email di bagian bawah halaman publik
-                    </p>
-                  </div>
-                  <button
-                    type="button"
-                    aria-label={`${data.showSubscribeCard ? 'Sembunyikan' : 'Tampilkan'} formulir Dapatkan update`}
-                    aria-pressed={data.showSubscribeCard}
-                    onClick={() =>
-                      updateDataWithHistory((prev) => ({
-                        ...prev,
-                        showSubscribeCard: !prev.showSubscribeCard,
-                      }))
-                    }
-                    className={`grid size-9 shrink-0 place-items-center rounded-full transition-colors cursor-pointer ${data.showSubscribeCard
-                      ? 'text-sky-500 hover:bg-sky-500/10'
-                      : 'text-neutral-400 hover:bg-neutral-500/10'
-                      }`}
-                    title={data.showSubscribeCard ? 'Sembunyikan formulir' : 'Tampilkan formulir'}
-                  >
-                    {data.showSubscribeCard ? <Eye className="size-4" /> : <EyeOff className="size-4" />}
-                  </button>
-                </div>
                 {data.links.length === 0 ? (
                   <div
                     className={`border border-dashed rounded-2xl p-8 text-center ${isDarkUi ? 'border-[#333333]' : 'border-slate-200'
@@ -7490,31 +7429,61 @@ export default function BioLinkApp() {
               )}
 
               {designPanel === 'footer' && (
-                <div className="flex items-center justify-between rounded-2xl border border-neutral-700/30 p-4">
-                  <div>
-                    <p className="text-xs font-semibold">Show BioLink badge</p>
-                    <p className="mt-0.5 text-[11px] text-neutral-400">
-                      Menampilkan tombol &ldquo;Join @{accountUsername} on BioLink&rdquo; di bagian bawah
-                    </p>
-                  </div>
-                  <button
-                    type="button"
-                    role="switch"
-                    aria-checked={data.showFooterBadge}
-                    onClick={() =>
-                      updateDataWithHistory((prev) => ({
-                        ...prev,
-                        showFooterBadge: !prev.showFooterBadge,
-                      }))
-                    }
-                    className={`w-10 h-6 rounded-full transition-colors p-0.5 cursor-pointer ${data.showFooterBadge ? 'bg-sky-500' : isDarkUi ? 'bg-[#333333]' : 'bg-slate-200'
-                      }`}
-                  >
-                    <div
-                      className={`w-5 h-5 rounded-full bg-white shadow-2xs transition-transform ${data.showFooterBadge ? 'translate-x-4' : 'translate-x-0'
+                <div className="space-y-3">
+                  <div className="flex items-center justify-between rounded-2xl border border-neutral-700/30 p-4">
+                    <div>
+                      <p className="text-xs font-semibold">Dapatkan Update</p>
+                      <p className="mt-0.5 text-[11px] text-neutral-400">
+                        Tampilkan atau sembunyikan formulir pendaftaran email di halaman publik.
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={data.showSubscribeCard}
+                      aria-label={`${data.showSubscribeCard ? 'Sembunyikan' : 'Tampilkan'} formulir Dapatkan Update`}
+                      onClick={() =>
+                        updateDataWithHistory((prev) => ({
+                          ...prev,
+                          showSubscribeCard: !prev.showSubscribeCard,
+                        }))
+                      }
+                      className={`w-10 h-6 rounded-full transition-colors p-0.5 cursor-pointer ${data.showSubscribeCard ? 'bg-sky-500' : isDarkUi ? 'bg-[#333333]' : 'bg-slate-200'
                         }`}
-                    />
-                  </button>
+                    >
+                      <div
+                        className={`w-5 h-5 rounded-full bg-white shadow-2xs transition-transform ${data.showSubscribeCard ? 'translate-x-4' : 'translate-x-0'
+                          }`}
+                      />
+                    </button>
+                  </div>
+                  <div className="flex items-center justify-between rounded-2xl border border-neutral-700/30 p-4">
+                    <div>
+                      <p className="text-xs font-semibold">Badge BioLink</p>
+                      <p className="mt-0.5 text-[11px] text-neutral-400">
+                        Tampilkan atau sembunyikan tombol &ldquo;Join @{accountUsername || 'user'} on BioLink&rdquo; di bagian bawah.
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={data.showFooterBadge}
+                      aria-label={`${data.showFooterBadge ? 'Sembunyikan' : 'Tampilkan'} badge Join @${accountUsername || 'user'} on BioLink`}
+                      onClick={() =>
+                        updateDataWithHistory((prev) => ({
+                          ...prev,
+                          showFooterBadge: !prev.showFooterBadge,
+                        }))
+                      }
+                      className={`w-10 h-6 rounded-full transition-colors p-0.5 cursor-pointer ${data.showFooterBadge ? 'bg-sky-500' : isDarkUi ? 'bg-[#333333]' : 'bg-slate-200'
+                        }`}
+                    >
+                      <div
+                        className={`w-5 h-5 rounded-full bg-white shadow-2xs transition-transform ${data.showFooterBadge ? 'translate-x-4' : 'translate-x-0'
+                          }`}
+                      />
+                    </button>
+                  </div>
                 </div>
               )}
             </div>
